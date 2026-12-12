@@ -2,7 +2,8 @@ import { targetStamp } from "./planting";
 import { MAX_STAGE, type CropId } from "../game/model";
 import { bed } from "./view";
 import * as T from "three";
-import type { District, GardenView, Viewport } from "./view";
+import { regionOf, type SceneId } from "../game/journey";
+import type { GardenView, Viewport } from "./view";
 import { paintHorizon } from "./landscape";
 import { makeToy, setToyBlink } from "./toys";
 import { makeClay } from "./clay";
@@ -19,7 +20,7 @@ function makeTarget(crop: CropId) {
 }
 
 // A painted cyclorama behind the rolling edge of the physical clay model.
-function sky(district: District) {
+function sky(district: SceneId) {
   const canvas = document.createElement("canvas");
   canvas.width = 2048;
   canvas.height = 1024;
@@ -27,7 +28,8 @@ function sky(district: District) {
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   if (district !== "meadow") {
-    ctx.fillStyle = district === "festival" ? "#bd8997" : district === "lake" ? "#7ecacc" : "#8bb995";
+    const region = regionOf(district);
+    ctx.fillStyle = district === "fireworks" ? "#494073" : region === "festival" ? "#bd8997" : region === "lake" ? "#7ecacc" : "#8bb995";
     ctx.fillRect(0, 0, 2048, 1024);
     paintHorizon(ctx, district, 2048, 335);
     return texture;
@@ -162,7 +164,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
   sun.shadow.radius = 3.5;
   const fill = new T.HemisphereLight(0xfffaff, 0xffd4be, 1.57);
   scene.add(sun, fill);
-  let district: District | undefined;
+  let district: SceneId | undefined;
   let clay: ReturnType<typeof makeClay> | undefined;
   let backdrop: T.CanvasTexture | undefined;
   function fitSky() {
@@ -172,7 +174,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
   }
   // Rebuild the disposable diorama only at district boundaries. Keep the
   // WebGL context, camera, plot transforms and cached crop meshes alive.
-  function visit(next: District) {
+  function visit(next: SceneId) {
     if (clay) {
       scene.remove(clay.group);
       disposeObjects([clay.group]);
@@ -181,8 +183,10 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
     backdrop = sky(next);
     scene.background = backdrop;
     fitSky();
-    sun.color.setHex(next === "festival" ? 0xffdcc2 : next === "valley" ? 0xfff8eb : 0xfff3da);
-    fill.color.setHex(next === "lake" ? 0xe3faff : next === "festival" ? 0xffeaff : 0xfffaff);
+    const region = regionOf(next);
+    const warm = next === "camp" || next === "lighthouse" || region === "festival";
+    sun.color.setHex(next === "fireworks" ? 0xffdfc5 : warm ? 0xffdcc2 : region === "valley" ? 0xfff8eb : 0xfff3da);
+    fill.color.setHex(next === "fireworks" ? 0xd6d8ff : region === "lake" ? 0xe3faff : warm ? 0xffeaff : 0xfffaff);
     clay = makeClay(next);
     scene.add(clay.group);
     district = next;
@@ -269,7 +273,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
       sun.intensity = cloudy ? 1.35 : weather === "sunshower" ? 1.8 : 2.12;
       fill.intensity = cloudy ? 1.89 : 1.56;
       scene.backgroundIntensity = cloudy ? 0.87 : 1;
-      clay!.update(t);
+      clay!.update(reduce.matches ? 0 : t);
       shower.visible = weather === "sunshower";
       if (shower.visible) {
         for (let n = 0; n < drops.count; n += 2) {

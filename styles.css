@@ -295,7 +295,7 @@ nav {
   left: var(--edge);
   padding: 0 1vw 1vw;
 }
-.order h2 {
+.order :where(#levelBadge) {
   border: 3px solid #fffeee;
   font-size: clamp(20px, 1.92vw, 29px);
   line-height: 1.5;
@@ -612,7 +612,7 @@ details {
     gap: 2vw;
     border-radius: 6vw;
   }
-  .order h2 {
+  .order :where(#levelBadge) {
     font-size: 4vw;
     line-height: 1.7;
     flex-shrink: 0;
@@ -809,7 +809,7 @@ details {
   .order {
     padding-bottom: 1vh;
   }
-  .order h2 {
+  .order :where(#levelBadge) {
     font-size: min(2vw, 4vh);
   }
   .goal {
@@ -1052,6 +1052,8 @@ details {
   place-content: center;
   line-height: 1.14;
   padding: .19em .05em .23em;
+  position: relative;
+  pointer-events: auto;
   white-space: nowrap;
 }
 #levelBadge small {
@@ -1081,4 +1083,18 @@ details {
   #levelBadge { line-height: 1.1; padding: .1em 0; }
   #levelBadge small { font-size: 11px; margin-top: .05em; }
   #practiceBtn.story b { font-size: clamp(11px, 3.6vh, 15px); }
+}
+
+#levelBadge::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: clamp(14px, 1em, 23px);
+  aspect-ratio: 1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 30C12 25 4 19 4 13a12 12 0 1 1 24 0c0 6-8 12-12 17Z' fill='%23ff9b31' stroke='%23fffcec' stroke-width='3'/%3E%3Ccircle cx='16' cy='13' r='5' fill='%23fffcec'/%3E%3C/svg%3E") center/contain no-repeat;
+  filter: drop-shadow(0 2px 1px #74491870);
+}
+@media (max-aspect-ratio: 108/100) {
+  .order #levelBadge { width: 24%; }
 }

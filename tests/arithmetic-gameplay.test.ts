@@ -91,7 +91,7 @@ describe("P0 basket orders are real harvest projections", () => {
     expect(state.stars).toBe(0);
   });
 
-  test("gardening still works in all twenty levels but cannot replace solving problems", () => {
+  test("gardening still works in all forty levels but cannot replace solving problems", () => {
     const state = blankState();
     for (let level = 0; level < LEVELS.length; level += 1) {
       plant(state);

@@ -1,5 +1,6 @@
 import { cropLabels } from "../game/english";
-import { basketOrder, CROPS, sharingProgress, type CropId, type GameState } from "../game/model";
+import { sceneAt, stageInTier, tierAt } from "../game/journey";
+import { basketOrder, CROPS, type CropId, type GameState } from "../game/model";
 import { shuffle } from "../game/practice";
 import type { MathPart } from "./arithmetic-art";
 
@@ -25,13 +26,15 @@ export function gardenQuestion(state: GameState, random = Math.random): Learning
 
 function tableQuestion(state: GameState, random: () => number): LearningQuestion {
   const order = basketOrder(state);
+  const tier = tierAt(state.level);
+  const limit = [order.target, 20, 50, 99][tier]!;
   const source: LearningQuestion["source"] = order.complete ? "collected" : "target";
   const counts = order.lines.map(line => ({ crop: line.crop, count: source === "collected" ? line.collected : line.target }));
   const get = (crop: CropId): number => counts.find(line => line.crop === crop)?.count ?? 0;
   const chooseCrops = (crops: CropId[]): LearningChoice[] => crops.map(crop => ({ value: crop, label: cropLabels[crop], crop }));
   const reference = (crops: CropId[]) => counts.filter(line => crops.includes(line.crop));
   const numericChoices = (answer: number): LearningChoice[] => {
-    const nearby = [1, -1, 2, -2, 3, -3].map(d => answer + d).filter(n => n >= 0 && n <= 99);
+    const nearby = [1, -1, 2, -2, 3, -3].map(d => answer + d).filter(n => n >= 0 && n <= limit);
     return [answer, ...shuffle(nearby, random).slice(0, 2)]
       .map(count => ({ value: String(count), label: String(count), count }));
   };
@@ -82,44 +85,89 @@ function tableQuestion(state: GameState, random: () => number): LearningQuestion
     }
   }
 
-  // Before picking, read the plan. After picking, ask a different question
-  // about the actual harvest, without relying on any totals from past levels.
-  const place = state.level < 10 ? "the lake" : state.level < 15 ? "camp" : "the fair";
-  const kind = (state.level + (order.complete ? 1 : 0)) % 4;
+  const place = {
+    meadow: "the windmill", orchard: "the orchard", apiary: "the flower field",
+    lake: "the lake", harbor: "the dock", lighthouse: "the lighthouse",
+    valley: "the cabin", falls: "the waterfall", camp: "the campsite",
+    festival: "the fair", market: "the market", fireworks: "the fireworks show",
+  }[sceneAt(state.level)];
+  const stage = stageInTier(state.level);
+  // Planting plan on the left, actual harvest on the right. The numbers
+  // stay fixed if the child closes the table and returns to the same puzzle.
+  const kind = [
+    ["sum", "difference"], ["bring", "cups"], ["pots", "price"],
+    ["cups", "bring"], ["price", "pots"], ["sum", "price"],
+    ["difference", "cups"], ["price", "pots"], ["bring", "costEach"], ["cups", "trays"],
+  ][stage]![order.complete ? 1 : 0];
   const sorted = [...counts].sort((l, r) => r.count - l.count);
   const big = sorted[0]!, small = sorted.at(-1)!;
-  const plants = (crop: CropId) => `${crop} plants`;
   const name = (crop: CropId) => CROPS[crop][0];
   const result = (prompt: string, references: ReferenceCount[], a: number, op: "+" | "−" | "×" | "÷",
       b: number, n: number, explanation: string): LearningQuestion => ({
     ...base, prompt, references, choices: numericChoices(n), correct: [String(n)],
     equation: [a, op, b, "=", n], explanation,
   });
-  if (kind === 0) {
+  if (kind === "sum") {
     const first = counts[0]!, second = counts[1]!;
     const sum = first.count + second.count;
-    return result(`We take all the ${plants(first.crop)} and ${plants(second.crop)} to ${place}. How many plants do we take?`,
+    return result(`We take the ${first.crop} and ${second.crop} plants to ${place}. How many plants do we take?`,
       [first, second], first.count, "+", second.count, sum,
       `把 ${first.count} 棵${name(first.crop)}和 ${second.count} 棵${name(second.crop)}合起来，一共 ${sum} 棵。`);
   }
-  if (kind === 1) {
+  if (kind === "difference") {
     const gap = big.count - small.count;
-    return result(`How many more ${plants(big.crop)} than ${plants(small.crop)} do we have?`,
+    return result(`How many more ${big.crop} plants than ${small.crop} plants do we have?`,
       [big, small], big.count, "−", small.count, gap,
       `${name(big.crop)}有 ${big.count} 棵，${name(small.crop)}有 ${small.count} 棵。它们相差 ${gap} 棵。`);
   }
-  if (kind === 2) {
-    const pots = 2 + state.level % 3;
-    const total = big.count * pots;
-    return result(`Each ${big.crop} plant needs ${pots} cups of water. How many cups do we need for all of them?`,
-      [big], big.count, "×", pots, total,
-      `每棵要 ${pots} 杯，${big.count} 棵${name(big.crop)}共要 ${total} 杯水。`);
+
+  // In the last part of a district, read two rows before doing the
+  // calculation. Keep the grouped factor and its partner single-digit.
+  const pair = tier > 0 && stage >= 7;
+  const firstRow = kind === "trays" ? 1 : 0;
+  const references = sorted.slice(firstRow, firstRow + (pair ? 2 : 1));
+  const plants = references.reduce((sum, item) => sum + item.count, 0);
+  const rows = references.map(item => `${item.count} 棵${name(item.crop)}`);
+  const countText = pair ? `${rows.join("和 ")}合起来是 ${plants} 棵。` : `表里有 ${rows[0]}。`;
+  if (kind === "bring") {
+    // Move across a ten in the later puzzles.
+    const start = pair ? [0, 9, 39, 89][tier]! : [5, 11, 32, 72][tier]!;
+    return result(`We have ${start} plants at ${place}. We add the plants shown here. How many do we have now?`,
+      references, start, "+", plants, start + plants,
+      `${countText}加上原来的 ${start} 棵，现在有 ${start + plants} 棵。`);
   }
-  const baskets = sharingProgress(state).baskets.length;
-  const total = counts.reduce((sum, item) => sum + item.count, 0);
-  return result(`Share all the plants in the table equally among ${baskets} teams at ${place}. How many does each team get?`,
-    counts, total, "÷", baskets, total / baskets,
-    `先把表里的棵数加起来，得到 ${total} 棵。平分给 ${baskets} 队，每队有 ${total / baskets} 棵。`);
+  if (kind === "pots") {
+    const pots = pair ? [order.target, 11, 41, 91][tier]! : [order.target, 15, 36, 86][tier]!;
+    return result(`We have ${pots} empty pots at ${place}. Use one pot per plant shown here. How many pots stay empty?`,
+      references, pots, "−", plants, pots - plants,
+      `${countText}每棵用一个花盆，用掉 ${plants} 个，还剩 ${pots - plants} 个空盆。`);
+  }
+  const factor = Math.max(2, 2 * tier + (stage < 3 ? 1 : stage >= 7 ? 3 : 2));
+  const each = Math.min(factor, Math.floor(limit / plants));
+  const total = plants * each;
+  if (kind === "price" && order.complete) {
+    return result(`We sell these plants for ${each} coins each at ${place}. How many coins do we earn?`,
+      references, plants, "×", each, total,
+      `${countText}每棵卖 ${each} 枚金币，卖完一共收到 ${total} 枚。`);
+  }
+  if (kind === "price") {
+    return result(`At ${place}, each plant costs ${each} coins. How much do all the plants shown here cost?`,
+      references, plants, "×", each, total,
+      `${countText}每棵卖 ${each} 枚金币，买下这些菜苗要花 ${total} 枚。`);
+  }
+  if (kind === "costEach") {
+    return result(`These plants cost ${total} coins in all. They all cost the same. How much does one plant cost?`,
+      references, total, "÷", plants, each,
+      `${countText}每棵菜苗的价钱一样，把 ${total} 枚金币分成 ${plants} 份，每份 ${each} 枚。`);
+  }
+  if (kind === "trays") {
+    return result(`We need ${each} trays for ${place}. Each tray holds the plants shown here. How many plants in all?`,
+      references, plants, "×", each, total,
+      `${countText}一盘装 ${plants} 棵，装满 ${each} 盘要用 ${total} 棵。`);
+  }
+  return result(`At ${place}, split ${total} cups of water equally among these plants. How many cups per plant?`,
+    references, total, "÷", plants, each,
+    `${countText}把 ${total} 杯水平分给这 ${plants} 棵菜，每棵能分到 ${each} 杯。`);
 }
 
 /** Actual harvest, not the prefilled order total. */

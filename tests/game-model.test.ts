@@ -10,6 +10,10 @@ import {
   awardAnswer,
   blankState,
   canAdvance,
+  clearedOrder,
+  startSharing,
+  takeFromBasket,
+  sharingProgress,
   grow,
   loadState,
   plant,
@@ -17,6 +21,8 @@ import {
   setTool,
   type StorageLike,
 } from "../src/game/model";
+
+import { BOOK_KEY, loadBook, saveBook } from "../src/game/practice-book";
 
 class MemoryStorage implements StorageLike {
   readonly values = new Map<string, string>();
@@ -92,9 +98,9 @@ describe("math progression", () => {
     }
   }
 
-  test("all twenty levels need a full harvest and an answer after it, even with five stars upfront", () => {
+  test("all forty levels need a full harvest and an answer after it, even with five stars upfront", () => {
     const state = blankState();
-    expect(LEVELS).toHaveLength(20);
+    expect(LEVELS).toHaveLength(40);
     expect(LEVEL_GOAL).toBe(5);
     for (let level = 0; level < LEVELS.length; level++) {
       expect(state).toMatchObject({level, levelCorrect: 0, completed: false, planted: false, harvestAnswered: false});
@@ -114,11 +120,64 @@ describe("math progression", () => {
       expect(state).toMatchObject({ level, levelCorrect: LEVEL_GOAL, completed: false, harvestAnswered: true });
       advanceLevel(state);
     }
-    expect(state).toMatchObject({ level: 19, levelCorrect: 5, completed: true, stars: 120 });
+    expect(state).toMatchObject({ level: 39, levelCorrect: 5, completed: true, stars: 240 });
     expect(canAdvance(state)).toBe(false);
     advanceLevel(state);
     awardAnswer(state);
-    expect(state).toMatchObject({ level: 19, levelCorrect: 5, completed: true, stars: 121 });
+    expect(state).toMatchObject({ level: 39, levelCorrect: 5, completed: true, stars: 241 });
+  });
+
+  test("a finished 20-level save plays exactly the 20 new orders, with no lost or duplicated stars", () => {
+    const store = new MemoryStorage();
+    store.setItem(SAVE_KEY, JSON.stringify({ level: 19, stars: 100, levelCorrect: 5, completed: true,
+      harvestAnswered: true, harvested: { onion: 1 }, totalHarvest: { carrot: 56 } }));
+    const played: number[] = [];
+    let state = loadState(store);
+    expect(state).toMatchObject({level: 5, completed: false, totalHarvest: { carrot: 56 }, harvested: {}, stars: 100});
+    for (let i = 0; i < 20; i++) {
+      played.push(state.level + 1);
+      expect(LEVELS.filter((_, j) => clearedOrder(state, j))).toHaveLength(20 + i);
+      expect(clearedOrder(state, state.level)).toBe(false);
+      collectAll(state);
+      for (let n = 0; n < LEVEL_GOAL; n++) awardAnswer(state);
+      expect(canAdvance(state)).toBe(true);
+      advanceLevel(state);
+      saveState(store, state);
+      state = loadState(store);
+    }
+    expect(played).toEqual([6,7,8,9,10,16,17,18,19,20,26,27,28,29,30,36,37,38,39,40]);
+    expect(state).toMatchObject({level: 39, stars: 200, completed: true});
+  });
+
+  test("the old lake picnic resumes with the same basket and credit IDs, then visits new stops", () => {
+    const store = new MemoryStorage();
+    const state = { ...blankState(), level: 13, stars: 44, levelCorrect: 4 };
+    collectAll(state);
+    startSharing(state);
+    takeFromBasket(state, 0);
+    const { journeySize, priorOrders, ...legacy } = state;
+    store.setItem(SAVE_KEY, JSON.stringify({ ...legacy, level: 8 }));
+    store.setItem(BOOK_KEY, JSON.stringify({ flowers: 44,
+      credited: ["grow-8-1", "table-8-target", "share-7", "pick-8-4", "grow-39-3", "share-40"] }));
+    const book = loadBook(store);
+    expect(book.credited).toEqual(["grow-13-1","table-13-target","share-12","pick-13-4"]);
+    saveBook(store, book);
+    expect(loadBook(store)).toEqual(book);
+    const loaded = loadState(store);
+    expect(loaded.level).toBe(13);
+    expect(sharingProgress(loaded)).toEqual(sharingProgress(state));
+    expect(LEVELS.filter((_, i) => clearedOrder(loaded, i))).toHaveLength(8);
+    expect(clearedOrder(loaded, 5)).toBe(false);
+    expect(canAdvance(loaded)).toBe(false);
+    awardAnswer(loaded);
+    advanceLevel(loaded);
+    expect(loaded).toMatchObject({level: 5, stars: 45, levelCorrect: 0});
+    for (let i = 0; i < 5; i++) {
+      collectAll(loaded);
+      for (let n = 0; n < LEVEL_GOAL; n++) awardAnswer(loaded);
+      advanceLevel(loaded);
+    }
+    expect(loaded.level).toBe(14);
   });
 
   test("earned stars survive reload and extra answers do not count toward the next level", () => {

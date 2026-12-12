@@ -62,16 +62,24 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         assert [p["index"] for p in saved(page)["plots"] if p["watered"]] == list(range(8))
 
     # These isolated render fixtures only check drawing and picking. The
-    # separate end-to-end run reaches the lake by playing every previous day.
+    # separate end-to-end run reaches the orchard by playing every previous day.
     with session(browser, "new-scenery", 390, 844, strict_console=True) as (page, click):
         ready(page, "three")
         for index, district, crops in [
-            (5, "lake", ["eggplant", "corn", "carrot", "lettuce"]),
-            (13, "valley", ["broccoli", "eggplant", "cucumber", "pumpkin", "pepper", "onion"]),
-            (19, "festival", ["strawberry", "cucumber", "radish", "pepper", "onion", "broccoli"]),
+            (3, "orchard", ["carrot", "tomato", "corn", "pumpkin", "lettuce"]),
+            (6, "apiary", ["pumpkin", "lettuce", "corn", "carrot"]),
+            (10, "lake", ["eggplant", "corn", "carrot", "lettuce"]),
+            (13, "harbor", ["cucumber", "eggplant", "carrot", "pumpkin", "corn"]),
+            (16, "lighthouse", ["tomato", "cucumber", "eggplant", "pumpkin", "carrot"]),
+            (20, "valley", ["broccoli", "cucumber", "pumpkin", "pepper"]),
+            (23, "falls", ["broccoli", "eggplant", "cucumber", "pumpkin", "pepper", "onion"]),
+            (26, "camp", ["onion", "corn", "pumpkin", "pepper", "eggplant"]),
+            (30, "festival", ["pepper", "tomato", "eggplant", "cucumber", "radish"]),
+            (34, "market", ["strawberry", "cucumber", "radish", "pepper", "onion", "broccoli"]),
+            (39, "fireworks", ["carrot", "strawberry", "pepper", "pumpkin", "cucumber", "broccoli"]),
         ]:
             page.evaluate("""data => localStorage.setItem('eric-secret-garden-r2',
-                JSON.stringify({level: data, levelCorrect: 0, stars: data * 5}))""", index)
+                JSON.stringify({journeySize: 40, level: data, levelCorrect: 0, stars: data * 5}))""", index)
             page.reload(timeout=45000)
             ready(page, "three")
             assert page.locator("body").get_attribute("data-district") == district

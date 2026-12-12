@@ -1,4 +1,4 @@
-"""Play from the windmill through the first lake scene without WebGL. Only ordinary controls can change a save."""
+"""Play from the windmill to the orchard without WebGL. Only ordinary controls can change a save."""
 import operator
 
 from browser_support import BOOK, garden_snapshot, check_frame, check_dialog, check_targets, chromium, ready, saved, session
@@ -308,9 +308,17 @@ with chromium("--disable-webgl") as browser:
                 assert state["stars"] == earned["stars"] and state["levelCorrect"] == 0
                 assert not state["completed"] and not state["harvestAnswered"]
             ready(page, "canvas")
-            assert page.locator("body").get_attribute("data-district") == "lake"
+            assert page.locator("body").get_attribute("data-district") == "orchard"
             assert "第 6 关" in page.locator("#levelBadge").inner_text()
-            check_frame(page, f"lake-{name}")
+            check_frame(page, f"orchard-{name}")
+            click("#levelBadge")
+            check_dialog(page, "#routeDialog")
+            assert page.locator("#routeBody canvas").count() == 12
+            assert page.locator(".route-levels span").count() == 40
+            assert page.locator(".route-levels span.passed").count() == 5
+            assert page.locator('.route-levels [aria-current="step"]').inner_text() == "6"
+            click("#routeDialog button")
+            assert saved(page) == state
             click("#settingsBtn")
             page.once("dialog", lambda d: d.accept())
             click("#resetBtn")

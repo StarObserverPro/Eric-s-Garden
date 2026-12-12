@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { CROPS, blankState, plant, actOnPlot, MAX_STAGE, basketOrder } from "../src/game/model";
+import { CROPS, LEVELS, blankState, plant, actOnPlot, MAX_STAGE, basketOrder } from "../src/game/model";
 import { gardenQuestion, harvestEquation } from "../src/ui/arithmetic-learning";
 import { equationText } from "../src/ui/arithmetic-art";
 
@@ -33,6 +33,52 @@ describe("question / action / visible mathematics use the same quantities", () =
     const parts = harvestEquation(state);
     expect(parts.at(-1)).toBe(basketOrder(state).collected);
     expect(JSON.stringify(state)).toBe(completed);
+  });
+
+  test("both table columns use the displayed quantities within each route's range", () => {
+    const prompts = new Set<string>();
+    expect(LEVELS).toHaveLength(40);
+    for (let level = 5; level < LEVELS.length; level++) {
+      const state = { ...blankState(), level };
+      const limit = [basketOrder(state).target, 20, 50, 99][Math.floor(level / 10)]!;
+      for (const source of ["target", "collected"]) {
+        if (source === "collected") state.harvested = { ...LEVELS[level]!.targets };
+        const q = gardenQuestion(state);
+        expect(q.source).toBe(source);
+        expect(q.prompt).not.toMatch(/undefined|NaN|[一-龥]/);
+        expect(prompts.has(q.prompt), q.prompt).toBe(false);
+        prompts.add(q.prompt);
+        const [a, op, b, , result] = q.equation.map(String);
+        const counts = q.references.map(item => item.count);
+        const sum = counts.reduce((total, value) => total + value, 0);
+        const given = q.prompt.match(/\d+/g)?.map(Number) ?? [];
+        // A story either compares the two rows directly or combines all
+        // visible rows with exactly one number in the English question.
+        if (!given.length) expect([Number(a), Number(b)]).toEqual(counts);
+        else if (op === "×") expect([Number(a), Number(b)]).toEqual([sum, ...given]);
+        else expect([Number(a), Number(b)]).toEqual([...given, sum]);
+        if (op === "×" || op === "÷") {
+          for (const factor of [Number(b), Number(op === "×" ? a : result)]) {
+            expect(Number.isInteger(factor) && factor >= 2 && factor <= 9).toBe(true);
+          }
+        }
+        for (const value of [Number(a), Number(b), ...q.choices.map(c => Number(c.value))]) {
+          expect(Number.isInteger(value) && value >= 0 && value <= limit).toBe(true);
+        }
+        if (level >= 10 && level % 10 >= 7) expect(counts).toHaveLength(2);
+      }
+    }
+  });
+
+  test.each([10, 20, 30])("the route after level %i adds carrying and borrowing toward the end", start => {
+    const plan = { ...blankState(), level: start + 8 };
+    const [base, add, extra] = gardenQuestion(plan).equation;
+    expect(add).toBe("+");
+    expect(Number(base) % 10 + Number(extra)).toBeGreaterThanOrEqual(10);
+    const harvest = { ...blankState(), level: start + 7, harvested: { ...LEVELS[start + 7]!.targets } };
+    const [pots, subtract, plants] = gardenQuestion(harvest).equation;
+    expect(subtract).toBe("−");
+    expect(Number(pots) % 10).toBeLessThan(Number(plants));
   });
 
   test("a partial harvest never masquerades as the target or cumulative harvest", () => {

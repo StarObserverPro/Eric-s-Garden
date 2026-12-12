@@ -34,7 +34,7 @@
       </nav>
     </header>
     <section class="order" aria-label="这一关的收菜目标">
-      <h2 id="levelBadge"></h2>
+      <button id="levelBadge" aria-haspopup="dialog" aria-controls="routeDialog"></button>
       <div class="goal"><span>收菜目标</span><strong id="progress"></strong></div>
       <div class="bar"><div id="fill"></div></div>
       <div id="orderList"></div>
@@ -69,12 +69,22 @@
         <path d="M12 6 7 10l5 4M8 10c9-2 17 1 17 6 0 7-22 8-22 0" />
       </svg>
     </button>
+    <dialog id="routeDialog" aria-labelledby="routeTitle">
+      <form method="dialog" class="route-heading">
+        <h2 id="routeTitle">菜园地图</h2>
+        <strong id="routeProgress"></strong>
+        <button class="bubble" aria-label="关闭地图">×</button>
+      </form>
+      <div id="routeBody"></div>
+      <p id="routeNote"></p>
+    </dialog>
     <dialog id="settingsDialog">
       <form method="dialog">
         <button class="bubble" aria-label="关闭设置">×</button>
         <h2>我的菜园</h2>
-        <p>一共 20 关。每关收齐蔬菜，答对 5 题，其中至少 1 题要在收齐后完成。每答对 1 题得 1 颗星。</p>
+        <p>一共 40 关，每 10 关换一档难度。每关收齐果蔬，答对 5 题，其中至少 1 题要在收齐后完成。每答对 1 题得 1 颗星。</p>
         <p id="weather"></p>
+        <button id="showRoute" type="button">看看菜园地图</button>
         <p>拖动草地转一转，双指或滚轮拉近看。选好水壶，沿着菜苗划过去，就能一口气浇好几块地。</p>
         <label><input id="silent" type="checkbox" /> 开启音效</label>
         <label><input id="simple" type="checkbox" /> 使用兼容画面</label>

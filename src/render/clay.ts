@@ -1,11 +1,9 @@
 import * as THREE from "three";
-import type { District } from "./view";
+import { regionOf, type SceneId } from "../game/journey";
+import { ClayBatch, GRASS, TAU, type Point } from "./clay-batch";
+import { apiary, camp, falls, harbor, lighthouse, market, orchard } from "./miniatures";
 
-const TAU = Math.PI * 2;
-const GRASS = -0.32;
 const landmarkX = -3.23, landmarkZ = -4.62;
-type Point = [x: number, y: number, z: number];
-type Ring = [height: number, radius: number, shade: number];
 
 // Clay grain, including short thumbprints. Red carries relief; the compressed
 // ridges in the same pattern are a little smoother in the green channel.
@@ -34,172 +32,6 @@ function thumbprints(random: () => number) {
   return new THREE.MeshStandardMaterial({
     vertexColors: true, roughnessMap: texture, bumpMap: texture, bumpScale: .92,
   });
-}
-
-// The lathe and the pressed pads share the same closed ring construction.
-// Pack static shapes directly by finish, with no per-petal Three objects.
-class ClayBatch {
-  xyz: number[] = [];
-  rgb: number[] = [];
-  uv: number[] = [];
-  indices: number[] = [];
-  private point = new THREE.Vector3();
-  private tint = new THREE.Color();
-  private rotation = new THREE.Quaternion();
-
-  vertex(x: number, y: number, z: number, shade: number) {
-    this.xyz.push(x, y, z);
-    this.uv.push((x + .38 * y) / 2.63, (z - .51 * y) / 2.63);
-    this.rgb.push(this.tint.r * shade, this.tint.g * shade, this.tint.b * shade);
-  }
-
-  private solid(center: Point, color: number, segments: number, rings: Ring[],
-    side: (i: number, h: number, r: number) => Point, angles: Point) {
-    this.tint.setHex(color);
-    this.rotation.setFromEuler(new THREE.Euler(...angles, "YXZ"));
-    let lower = 0;
-    for (let k = 0; k < rings.length; k++) {
-      const [h, radius, shade] = rings[k]!;
-      const start = this.xyz.length / 3;
-      const count = radius ? segments : 1;
-      for (let i = 0; i < count; i++) {
-        const p = this.point.set(...side(i, h, radius)).applyQuaternion(this.rotation);
-        this.vertex(p.x + center[0], p.y + center[1], p.z + center[2], shade);
-      }
-      if (k) {
-        for (let i = 0; i < segments; i++) {
-          const next = (i + 1) % segments;
-          if (k === 1) this.indices.push(lower, start + i, start + next);
-          else if (count === 1) this.indices.push(lower + i, start, lower + next);
-          else this.indices.push(lower + i, start + i, lower + next, lower + next, start + i, start + next);
-        }
-      }
-      lower = start;
-    }
-  }
-
-  turn(center: Point, color: number, rings: Ring[], segments: number, angles: Point = [0, 0, 0]) {
-    this.solid(center, color, segments, rings, (i, h, r) =>
-      [r * Math.cos(TAU * i / segments), h, r * Math.sin(TAU * i / segments)], angles);
-  }
-
-  // The forward billow is largest at mid-height. Pin the inner edge to
-  // the mast and roll the outside edge back as the sail tapers to its tip.
-  sail(side: number, color: number, width: number, height: number) {
-    const base = .34;
-    this.solid([0, base, 0], color, 16, [
-      [0, 0, .75], [0, .92, .82], [.04, 1, .94], [.24, .85, 1],
-      [.57, .51, 1], [.94, .105, 1], [1, 0, 1],
-    ], (i, t, r) => {
-      const a = TAU * i / 16, center = width * (1 - t) / 2;
-      const x = side * (.035 + center) + r * width * .5 * Math.cos(a);
-      return [x, height * t, .03 + .13 * Math.sin(t * Math.PI) + r * .085 * Math.sin(a)];
-    }, [0, 0, 0]);
-  }
-
-  ball(center: Point, axes: Point, color: number, angles: Point = [0, 0, 0], segments = 8) {
-    const [w, height, d] = axes;
-    const rows = Math.ceil(segments * .58);
-    const rings: Ring[] = [[-height, 0, .53]];
-    for (let j = 1; j < rows; j++) {
-      const t = j * Math.PI / rows;
-      rings.push([-height * Math.cos(t), Math.sin(t), .84 - .19 * Math.cos(t)]);
-    }
-    rings.push([height, 0, 1]);
-    this.solid(center, color, segments, rings, (i, h, r) =>
-      [w * r * Math.cos(TAU * i / segments), h, d * r * Math.sin(TAU * i / segments)], angles);
-  }
-
-  // Each rounded corner has its own arc. Insert extra samples along the long
-  // edges so a low-amplitude, continuous hand-rolled wobble survives there.
-  pad(center: Point, size: Point, corner: number, color: number,
-    angles: Point = [0, 0, 0], rolled = false) {
-    const [w, h, d] = size.map(n => n / 2) as Point;
-    const outline: [number, number][] = [];
-    for (let q = 0; q < 4; q++) {
-      const sx = q === 0 || q === 3 ? 1 : -1, sz = q < 2 ? 1 : -1;
-      const steps = rolled ? 4 : 2;
-      for (let n = 0; n <= steps; n++) {
-        const t = (q + n / steps) * TAU / 4;
-        outline.push([sx * (w - corner) + corner * Math.cos(t), sz * (d - corner) + corner * Math.sin(t)]);
-      }
-      if (rolled) {
-        const extra = Math.ceil((q % 2 ? d : w) * 4);
-        for (let n = 1; n < extra; n++) {
-          const f = 1 - 2 * n / extra;
-          outline.push(q % 2 ? [sx * w, sz * f * (d - corner)] : [sx * f * (w - corner), sz * d]);
-        }
-      }
-    }
-    const uvStart = this.uv.length;
-    const bevel = Math.min(.12, w * .45, d * .45, h * .76);
-    const rings: Ring[] = [[-h, 0, .45], [-h, .1, .56], [-h + bevel, 1, .65],
-      [h - bevel, 1, .8], [h - .29 * bevel, .72, .95], [h - .04 * bevel, .33, 1],
-      [h, .03, 1], [h, 0, 1]];
-    this.solid(center, color, outline.length, rings, (i, y, r) => {
-      if (!r) return [0, y, 0];
-      const [x, z] = outline[i]!;
-      const roll = rolled ? .013 * Math.sin(5 * (center[0] + x) + 3 * (z + center[2])) : 0;
-      const pinch = roll - bevel * (1 - r);
-      return [x * (1 + pinch / w), y + roll * .21, z * (1 + pinch / d)];
-    }, angles);
-    if (rolled) {
-      // Change the angle and offset of each thumbprint around the grid.
-      const a = Math.sin(7 * center[0] + 3 * center[2]) * 2.7;
-      const c = Math.cos(a), s = Math.sin(a);
-      for (let i = uvStart; i < this.uv.length; i += 2) {
-        const u = this.uv[i]!, v = this.uv[i + 1]!;
-        this.uv[i] = c * u - s * v;
-        this.uv[i + 1] = s * u + c * v;
-      }
-    }
-  }
-
-  mesh(group: THREE.Object3D, material: THREE.Material, name: string, castShadow = true) {
-    const geo = new THREE.BufferGeometry();
-    geo.setIndex(this.indices);
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(this.xyz, 3));
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(this.rgb, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.name = name;
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-    return mesh;
-  }
-
-  meadow(district: District) {
-    // Flat where props touch down, gently rising beyond the flower border.
-    const n = 84;
-    const palette = {
-      meadow: [0xaac65f, 0x71b463], lake: [0xa0c777, 0x57b998],
-      valley: [0xb5c986, 0x60ac8c], festival: [0xe4ab69, 0xaeab65],
-    } as const;
-    const [light, shade] = palette[district];
-    const green = new THREE.Color(shade);
-    const sand = new THREE.Color(0xffdb90);
-    const coordinate = (k: number) => 9 * (k - n / 2) / 30 + Math.sign(k - n / 2) * .21 * Math.max(0, Math.abs(k - n / 2) - 30) ** 2;
-    for (let j = 0; j <= n; j++) {
-      for (let i = 0; i <= n; i++) {
-        const x = coordinate(i), z = coordinate(j);
-        const wave = Math.sin(x * .43 + z * .61) * Math.sin(z * .59 - x * .17);
-        const distance = Math.hypot(x, z);
-        const rise = .55 * THREE.MathUtils.smoothstep(distance, 9, 16);
-        const edge = Math.max(0, distance - 6.6);
-        const shore = district === "lake"
-          ? THREE.MathUtils.smoothstep(-z + .17 * Math.sin(1.7 * x), 3.21, 3.96) : 0;
-        this.tint.setHex(light).lerp(green, .43 + .38 * wave);
-        if (shore) this.tint.lerp(sand, 1 - Math.abs(shore - .5) * 2);
-        const gap = Math.hypot(Math.max(0, Math.abs(x) - 3.47), Math.max(0, Math.abs(z) - 2.65));
-        const y = GRASS + rise * (1 + wave) - Math.min(54, edge * edge * .94) - shore * .52;
-        this.vertex(x, y, z, .53 + .47 * THREE.MathUtils.smoothstep(gap, -.15, .64));
-        const p = i + (n + 1) * j;
-        if (i && j) this.indices.push(p, p - n - 1, p - 1, p - 1, p - n - 1, p - n - 2);
-      }
-    }
-  }
 }
 
 // The axle faces the beds; everything on the rotor is in hub coordinates.
@@ -265,7 +97,8 @@ function groundContacts(group: THREE.Group, marks: [number, number, number, numb
   group.add(shade);
 }
 
-export function makeClay(district: District = "meadow") {
+export function makeClay(scene: SceneId = "meadow") {
+  const district = regionOf(scene);
   const group = new THREE.Group();
   group.name = "Modelling clay garden";
   let seed = 371;
@@ -275,7 +108,7 @@ export function makeClay(district: District = "meadow") {
   const clay = thumbprints(random);
   const contacts: [number, number, number, number][] = [];
   const lake = district === "lake";
-  grass.meadow(district);
+  grass.meadow(scene);
   grass.mesh(group, clay, "Pressed meadow", false);
   soil.pad([0, -.22, 0], [7.03, .31, 5.38], .44, 0xffaf57, [0, 0, 0], true);
   soil.pad([0, -.14, 0], [6.62, .16, 4.98], .32, 0x854429, [0, 0, 0], true);
@@ -311,9 +144,10 @@ export function makeClay(district: District = "meadow") {
       props.ball(at(t, .59, .086), [.042, .042, .025], 0xae643b, [0, yaw, 0], 6);
     }
   }
-  if (!lake) {
-    fence(-.79, -4.19, 6, .12);
-    fence(2.71, -4.17, 6, -.105);
+  if (!lake && scene !== "market") {
+    if (scene === "falls" || scene === "camp") fence(-.12, -4.19, 4, .12);
+    else fence(-.79, -4.19, 6, .12);
+    if (scene !== "orchard") fence(2.71, -4.17, 6, -.105);
   }
   fence(5.08, -2.26, 5, -1.34);
   fence(5.36, .82, 5, -1.65);
@@ -366,7 +200,11 @@ export function makeClay(district: District = "meadow") {
   // neither the tool shelf nor any plot is competing with a tall prop.
   const patches: Point[] = [[-4.1, 3.08, 1.23], [4.26, -3.06, 1.1], [-4.2, -1.71, .8],
     [3.95, 2.46, .8], [-2.38, -3.56, .75], [2.88, 3.63, 1.12]];
+  const clearForProps = (x: number, z: number) =>
+    (scene === "falls" || scene === "camp") && x < -.66 && z < -2.86
+    || scene === "market" && Math.abs(x) > 1 && z < -3.06;
   for (const [x, z, s] of patches) {
+    if (clearForProps(x, z) || (scene === "apiary" && z < -2.97)) continue;
     if (lake && z < -2.7) continue;
     toadstool(x, z, s);
     toadstool(x - s * .32, z + s * .26, s * .66);
@@ -376,7 +214,7 @@ export function makeClay(district: District = "meadow") {
     const a = TAU * (i + random() * .47) / 23;
     const dist = 1 / Math.max(Math.abs(Math.cos(a)) / 4.32, Math.abs(Math.sin(a)) / 3.45);
     const x = Math.cos(a) * dist, z = Math.sin(a) * dist;
-    if (lake && z < -2.92) continue;
+    if (clearForProps(x, z) || (lake && z < -2.92)) continue;
     if (z > 2.68 && Math.abs(x - .61) < 1.18) continue;
     const color = pick([0xffffff, 0xffdf57, 0xff91a7, 0xfff8ed]);
     tuft(x - .23, z, .48 + .28 * random());
@@ -387,7 +225,7 @@ export function makeClay(district: District = "meadow") {
   for (let i = 0; i < 110; i++) {
     const a = TAU * random(), r = 3.25 + random() * 3.08;
     const x = r * Math.cos(a), z = r * Math.sin(a);
-    if (lake && z < -2.98) continue;
+    if (clearForProps(x, z) || (lake && z < -2.98)) continue;
     if (Math.abs(x) < 3.76 && Math.abs(z) < 2.93) continue;
     if (z > 2.68 && Math.abs(x - .38 - .82 * Math.sin((z - 3.15) * .94)) < .74) continue;
     tuft(x, z, .13 + .28 * random());
@@ -401,7 +239,8 @@ export function makeClay(district: District = "meadow") {
     if (lake && z < -2.45) continue;
     const h = .76 + random() * .62;
     const base = GRASS - .53;
-    props.ball([x, base, z], [1.5, h, 1.42], pick([0x3d9958, 0x4aae6a, 0x45a752]), [0, -a, 0], 16);
+    const leaves = scene === "fireworks" ? [0x367d83, 0x4b7ba6, 0x456996] : [0x3d9958, 0x4aae6a, 0x45a752];
+    props.ball([x, base, z], [1.5, h, 1.42], pick(leaves), [0, -a, 0], 16);
     // Small pressed leaves form clusters along the inner face of the hedge.
     const yaw = Math.PI * 1.5 - a;
     const leafCount = (i * 7) % 5;
@@ -417,25 +256,39 @@ export function makeClay(district: District = "meadow") {
       const bx = .87 * x - j * .68 * Math.sin(a), bz = .87 * z + j * .68 * Math.cos(a);
       if (Math.hypot(bx, bz) < 5.55) contacts.push([bx, bz, 1.02, 1.04]);
       const ht = h * (.41 + .31 * random());
-      const nearMill = Math.hypot(bx - landmarkX, bz - landmarkZ) < 1.5;
-      props.ball([bx, GRASS - .2, bz], [.78, ht * (nearMill ? .45 : 1), .82],
-        pick([0x6db661, 0x71af47, 0x82c15a, 0x96c648]), [0, a, 0], 12);
+      const nearLandmark = Math.hypot(bx - landmarkX, bz - landmarkZ) < 1.5
+        || scene === "orchard" && Math.hypot(bx - 2.76, bz + 4.35) < 1.6;
+      props.ball([bx, GRASS - .2, bz], [.78, ht * (nearLandmark ? .45 : 1), .82],
+        pick(scene === "fireworks" ? [0x40979c, 0x5d99b5, 0x4e84a5] : [0x6db661, 0x71af47, 0x82c15a, 0x96c648]), [0, a, 0], 12);
     }
   }
   let update = (_seconds: number) => {};
-  if (lake) update = lakeside(group, props, clay);
-  else if (district === "valley") highland(props);
-  else if (district === "festival") update = festival(group, props);
+  if (lake) update = lakeside(scene, group, props, clay);
+  else if (district === "valley") {
+    highland(props, scene);
+    if (scene === "falls") update = falls(group, props, clay);
+    if (scene === "camp") update = camp(group, props);
+  } else if (district === "festival") {
+    if (scene === "market") market(props);
+    update = festival(group, props, scene);
+  } else if (scene === "orchard") orchard(props);
+  else if (scene === "apiary") update = apiary(group, props, clay);
   else {
     const rotor = windmill(group, clay);
     update = seconds => { rotor.rotation.z = .53 - seconds * .53; };
   }
   props.mesh(group, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78 }), "Flowers, path and rails");
+  // Wider soft contacts keep the larger pieces seated on the clay when
+  // direct sunlight is weak. The lake miniatures stand in water instead.
+  if (scene === "orchard") contacts.push([-2.97, -4.63, .89, .68], [2.76, -4.35, .78, .66], [-1.28, -3.59, .9, .51]);
+  if (scene === "apiary") contacts.push([-2.98, -4.29, 1.34, .92]);
+  if (scene === "camp") contacts.push([-3.03, -4.62, 1.51, 1.27], [-1.26, -3.54, .81, .76]);
+  if (scene === "market") contacts.push([-2.49, -4.34, 1.68, .93], [2.36, -4.34, 1.68, .93]);
   groundContacts(group, contacts);
   return { group, update };
 }
 
-function lakeside(group: THREE.Group, props: ClayBatch, clay: THREE.Material) {
+function lakeside(scene: SceneId, group: THREE.Group, props: ClayBatch, clay: THREE.Material) {
   const water = GRASS - .14;
   props.pad([0, water - .091, -5.5], [15, .18, 5.3], .92, 0x6bccdc);
   // A scalloped distant bank closes the edge of the water from wide angles.
@@ -453,7 +306,7 @@ function lakeside(group: THREE.Group, props: ClayBatch, clay: THREE.Material) {
     const x = 6.55 * Math.sin(i * 12.821), z = -3.84 - (i * .711) % 3.76;
     props.ball([x, water, z], [.11 + (i % 5) * .056, .014, .035], i % 3 ? 0xaceef0 : 0xe8fcfb);
   }
-  for (const x of [-4.63, -.3, 2.3, 4.09]) {
+  for (const x of scene === "lake" ? [-4.63, -.3, 2.3, 4.09] : [-4.63, 1.3, 4.09]) {
     const z = -3.62 + .18 * Math.sin(1.7 * x);
     for (let i = 0; i < 4; i++) {
       const h = .28 + i * .096, dx = x + i * .12;
@@ -467,23 +320,39 @@ function lakeside(group: THREE.Group, props: ClayBatch, clay: THREE.Material) {
         [.066, .135, .05], 0xffb1c8, [.61, a, 0]);
     }
   }
+  if (scene === "harbor") {
+    harbor(props, water);
+    const big = sailboat(group, clay, -1.43, water, -4.94, 1, 0xffbd32);
+    const small = sailboat(group, clay, 2.07, water, -5.56, .8, 0x34aab9);
+    return (seconds: number) => { big(seconds); small(seconds + 1.08); };
+  }
+  if (scene === "lighthouse") {
+    const glow = lighthouse(group, props, water);
+    const boat = sailboat(group, clay, 2, water, -5.3, .68, 0xf7887a);
+    return (seconds: number) => { glow(seconds); boat(seconds); };
+  }
+  return sailboat(group, clay, -2.98, water, -4.82, 1, 0xffbb32);
+}
+
+function sailboat(group: THREE.Group, clay: THREE.Material, x: number, water: number, z: number, scale: number, accent: number) {
   const vessel = new ClayBatch();
   vessel.ball([0, .096, 0], [1.04, .292, .468], 0xe76a4c, [0, 0, 0], 24);
   vessel.ball([0, .226, 0], [1.02, .145, .467], 0xffebac, [0, 0, 0], 24);
   vessel.ball([0, .843, 0], [.049, 1.04, .049], 0xbd7441);
   vessel.sail(-1, 0xfffcdf, .855, 1.38);
-  vessel.sail(1, 0xffbb32, .706, 1.04);
+  vessel.sail(1, accent, .706, 1.04);
   vessel.ball([.14, 1.75, 0], [.2, .092, .055], 0xed583c, [0, 0, -.12], 12);
   const boat = vessel.mesh(group, clay, "Apricot sailboat");
-  boat.position.set(-2.98, water, -4.82);
-  boat.rotation.y = -.19;
+  boat.position.set(x, water, z);
+  boat.scale.setScalar(scale);
+  boat.rotation.y = x > 0 ? .24 : -.19;
   return (seconds: number) => {
     boat.position.y = water + .028 * Math.sin(seconds * 1.93);
     boat.rotation.z = .06 * Math.sin(seconds * 1.51);
   };
 }
 
-function highland(props: ClayBatch) {
+function highland(props: ClayBatch, scene: SceneId) {
   // Mountain feet disappear into the rounded outer edge of the meadow.
   for (let i = 0; i < 8; i++) {
     const x = (i - 3.5) * 2, h = 1.99 + .6 * Math.sin(4.83 * i);
@@ -501,6 +370,7 @@ function highland(props: ClayBatch) {
     [2.76, -5.2, 2.23], [3.55, -4.93, 1.94], [3.98, -4.45, 1.33],
     [5.62, -.78, 1.76], [5.83, .22, 1.22], [-5.58, 1.53, 1.28],
   ] as const) {
+    if (scene !== "valley" && x > -4.5 && x < 0) continue;
     props.pad([x, GRASS + .21, z], [.2, .5, .2], .07, 0x8d5938);
     for (let i = 0; i < 3; i++) {
       const w = h * (.28 - i * .04);
@@ -510,6 +380,7 @@ function highland(props: ClayBatch) {
       ], 12);
     }
   }
+  if (scene !== "valley") return;
   const x = landmarkX, z = landmarkZ;
   props.pad([x, GRASS + .53, z], [1.48, 1.12, 1.18], .136, 0xffce7e);
   props.pad([x + .51, GRASS + 1.47, z - .26], [.31, .85, .31], .058, 0xad6b49);
@@ -524,20 +395,39 @@ function highland(props: ClayBatch) {
 
 // Ceramic poles and a sagging thread hung with pleated paper lanterns.
 // A shared unlit batch gives all the bulbs a gentle pulse in one draw call.
-function festival(group: THREE.Group, props: ClayBatch) {
+function festival(group: THREE.Group, props: ClayBatch, scene: SceneId) {
   const bulbs = new ClayBatch();
-  const z = -3.92;
-  const wire = (x: number) => GRASS + 1.28 + .046 * x * x;
-  for (const x of [-4, 4]) {
-    props.pad([x, GRASS + 1.02, z], [.124, 2.22, .124], .05, 0xae5b37);
-    props.ball([x, GRASS + 2.14, z], [.186, .18, .186], 0xffc055);
+  const night = scene === "fireworks", stalls = scene === "market";
+  const z = stalls ? -4.2 : -3.92;
+  const span = stalls ? 1.28 : 4;
+  const sag = stalls ? .208 : night ? .067 : .046;
+  const wire = (x: number) => GRASS + (stalls ? 1.61 : night ? 1.55 : 1.28) + sag * x * x;
+  const post = wire(span) - GRASS;
+  for (const x of [-span, span]) {
+    props.pad([x, GRASS + post * .5, z], [.124, post + .17, .124], .05, 0xae5b37);
+    props.ball([x, wire(x) + .075, z], [.186, .18, .186], 0xffc055);
   }
-  for (let i = 0; i < 44; i++) {
-    const x = (i + .5) * 8 / 44 - 4;
-    props.pad([x, wire(x), z], [.215, .034, .034], .014, 0x92553c, [0, 0, Math.atan(.092 * x)]);
+  const segments = stalls ? 16 : 44;
+  for (let i = 0; i < segments; i++) {
+    const x = (i + .5) * 2 * span / segments - span;
+    props.pad([x, wire(x), z], [.215, .034, .034], .014, 0x92553c, [0, 0, Math.atan(2 * sag * x)]);
   }
-  for (let i = 0; i < 11; i++) {
-    const x = (i - 5) * .71, y = wire(x) - .074;
+  const count = stalls ? 5 : 11;
+  for (let i = 0; i < count; i++) {
+    const x = stalls ? (i - 2) * .413 : (i - 5) * .71, y = wire(x) - .074;
+    if (stalls) {
+      props.ball([x, y + .021, z], [.069, .087, .07], 0xba5b36);
+      bulbs.ball([x, y - .114, z], [.128, .153, .13], i % 2 ? 0xffbf66 : 0xffe9ae, [0, 0, 0], 12);
+      continue;
+    }
+    if (night) {
+      const size = i === 1 || i === 9 ? .61 : i % 2 ? .39 : .21;
+      props.pad([x, y, z], [.045, .22, .045], .02, 0xeec582);
+      const tilt = Math.sin(i * 2.3) * .23;
+      props.star([x, y - .19, z], size, 0xffa23d, tilt);
+      bulbs.star([x, y - .19 + .075 * size, z + .108 * size], size * .81, i % 2 ? 0xffec8c : 0xffbebe, tilt);
+      continue;
+    }
     const color = [0xf77355, 0xffb631, 0xe9637f, 0x4ac3b4][i % 4]!;
     props.pad([x, y, z], [.186, .155, .185], .045, 0xbd7336);
     props.turn([x, y, z], color, [

@@ -1,5 +1,7 @@
-import { countCare, type BasketOrder } from "./arithmetic";
+import { countCare } from "./arithmetic";
 import { amount } from "./english";
+import { tierAt } from "./journey";
+import { pickingPrompt, tripProblems } from "./outing";
 import { basketOrder, MAX_STAGE, sharingProgress, type CropId, type GameState } from "./model";
 
 export const operators = ["+", "−", "×", "÷"] as const;
@@ -72,30 +74,7 @@ export function withChoices(problem: Problem, random: Random = Math.random, max 
 export function pickingProblem(state: GameState): Problem | undefined {
   const { target: a, collected: b, complete } = basketOrder(state);
   if (complete || !b) return;
-  const picked = `${b} ${b === 1 ? "item" : "items"}`;
-  const prompts = [
-    `Pick ${a} vegetables. You have ${b}. How many more do you need?`,
-    `Mom needs ${a} veggies for soup. I picked ${b}. How many more do I need?`,
-    `I packed ${picked} for our picnic. We need ${a}. How many more should I pack?`,
-    `A shop wants ${a} veggies. I have ${b} in my basket. How many more should I pick?`,
-    `Our team needs ${a} snacks. I packed ${b}. How many more do we need?`,
-    `Our boat can carry ${a} plants. I loaded ${b}. How many more will fit?`,
-    `We picked ${b} of the ${a} plants by the lake. How many are still growing?`,
-    `The ferry needs ${a} snacks. I packed ${b}. How many are missing?`,
-    `A boat brought ${a} plants. I took ${b} off. How many are still on the boat?`,
-    `I need ${a} plants for the pond. I dug up ${b}. How many more should I dig up?`,
-    `We need ${a} snacks for a hike. I packed ${b}. How many more do we need?`,
-    `The hill has ${a} plants. I picked ${b}. How many are left on the hill?`,
-    `I need ${a} snacks for camp. I have ${b} in my pack. How many more do I need?`,
-    `Our cart holds ${a} plants. I loaded ${b}. How many more will fit?`,
-    `I had ${a} plants by the trail. I loaded ${b} on a truck. How many are left?`,
-    `Our fair booth needs ${a} plants. I brought ${b}. How many more do we need?`,
-    `I packed ${b} of our ${a} prizes. How many prizes still need wrapping?`,
-    `I have ${a} pots for the parade. I filled ${b} with plants. How many are empty?`,
-    `We need ${a} snacks for the show. I made ${b}. How many more should I make?`,
-    `I picked ${b} of the ${a} plants for our feast. How many are still in the garden?`,
-  ];
-  return { a, op: "−", b, source: "正在收菜", prompt: prompts[state.level]!,
+  return { a, op: "−", b, source: "正在收菜", prompt: pickingPrompt(state.level, a, b),
     explanation: `总数减去已经有的部分，剩下 ${a - b}。${b} + ${a - b} = ${a}。` };
 }
 
@@ -103,56 +82,14 @@ export function pickingProblem(state: GameState): Problem | undefined {
 // stop at 99, even in two-step problems.
 function limitFor(state: GameState, range: Range) {
   if (range !== "garden") return Math.min(99, range);
-  if (state.level < 5) return basketOrder(state).target;
-  return state.level < 10 ? 20 : state.level < 15 ? 50 : 99;
+  return [basketOrder(state).target, 20, 50, 99][tierAt(state.level)]!;
 }
 
-// Nearby gardens, shops and visitors let the math grow past the twelve plots.
-// Keep this garden's counts distinct from the fictional supplies in each story.
-function tripProblems(state: GameState, order: BasketOrder, random: Random): Problem[] {
-  if (state.level < 5) return [];
-  const area = Math.floor(state.level / 5) - 1;
-  const source = ["湖边野餐", "山谷远足", "晚霞庆典"][area]!;
-  const limit = limitFor(state, "garden");
-  const pick = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
-  const crops = shuffle(order.lines, random).map(line => line.crop);
-  const extra = crops[0]!, sold = crops[1]!, packed = crops[2]!, shared = crops[3]!;
-  const first = order.target;
-  const more = pick(2, limit - first);
-  const stock = pick(Math.max(first, Math.ceil(limit / 2)), limit);
-  const used = pick(2, stock - 2);
-  const groups = pick(2, Math.min(9, 4 + 3 * area));
-  const each = pick(2, Math.min(9, Math.floor(limit / groups)));
-  const baskets = pick(2, Math.min(9, 5 + 2 * area));
-  const total = baskets * pick(2, Math.min(9, Math.floor(limit / baskets)));
-  const cards: Problem[] = [
-    { a: first, op: "+", b: more, source, second: extra,
-      prompt: [
-        `Our boat has ${first} plants. We load ${more} ${extra} plants. How many plants are on board now?`,
-        `We carry ${first} plants up the hill. Dad brings ${more} ${extra} plants. How many do we have now?`,
-        `We have ${first} plants for the fair. A friend brings ${more} ${extra} plants. How many can we sell?`,
-      ][area]! },
-    { a: stock, op: "−", b: used, source, crop: sold,
-      prompt: [
-        `We had ${amount(stock, sold)} on the dock. We loaded ${used}. How many are still on the dock?`,
-        `We brought ${amount(stock, sold)} to camp. We used ${used} for dinner. How many are left?`,
-        `Our stand had ${amount(stock, sold)}. We sold ${used}. How many can we still sell?`,
-      ][area]! },
-    { a: groups, op: "×", b: each, source, crop: packed,
-      prompt: [
-        `Each of ${groups} boats carries ${amount(each, packed)}. How many are on all the boats?`,
-        `We have ${groups} packs with ${amount(each, packed)} in each. How many did we pack in all?`,
-        `There are ${groups} stalls. Each has ${amount(each, packed)}. How many are for sale in all?`,
-      ][area]! },
-    { a: total, op: "÷", b: baskets, source, crop: shared,
-      prompt: [
-        `Split ${amount(total, shared)} evenly into ${baskets} picnic baskets. How many go in each?`,
-        `Split ${amount(total, shared)} evenly into ${baskets} baskets for hikers. How many go in each?`,
-        `We pack ${amount(total, shared)} equally into ${baskets} prize baskets. How many go in each?`,
-      ][area]! },
-  ];
-  // Rotate the leading operation. The rest of the hand still covers all four.
-  return cards.slice(state.level % 4).concat(cards.slice(0, state.level % 4));
+// A story may ask for unequal portions. Only reuse its basket count for
+// division if the entire harvest would make equal, single-digit portions.
+function equalGroups(total: number, preferred: number) {
+  return [preferred, 2, 3, 4].find(n => n >= 2 && n <= 9 && total % n === 0 &&
+    total / n >= 2 && total / n <= 9)!;
 }
 
 function gardenPool(state: GameState, random: Random): Problem[] {
@@ -163,7 +100,7 @@ function gardenPool(state: GameState, random: Random): Problem[] {
   const pool: Problem[] = [];
   if (!state.planted && state.level > 0 && state.level < 5) {
     const total = order.target;
-    const baskets = share.baskets.length;
+    const baskets = equalGroups(total, share.baskets.length);
     if (state.level === 1) {
       const tomatoes = order.lines.find(line => line.crop === "tomato")!.target;
       pool.push({ a: total, op: "−", b: tomatoes, source: label, scene: "other", crop: "tomato",
@@ -180,17 +117,17 @@ function gardenPool(state: GameState, random: Random): Problem[] {
       pool.push({ a: berries, op: "+", b: carrots, crop: "strawberry", second: "carrot", source: label,
         prompt: `I packed ${amount(berries, "strawberry")} and ${amount(carrots, "carrot")} for a snack. How many pieces did I pack?` });
     }
-  } else if (order.complete && share.each) {
-    const b = share.baskets.length;
+  } else if (order.complete) {
     const total = order.collected;
+    const b = equalGroups(total, share.baskets.length);
     const prompts = [
       `Share ${total} items equally among ${b} baskets. How many go in each?`,
       `Pack ${total} snacks evenly into ${b} baskets for a boat trip. How many per basket?`,
       `Our hikers split ${total} snacks equally into ${b} baskets. How many are in each?`,
       `Fill ${b} prize baskets with ${total} items in all. Each gets the same number. How many in each?`,
     ];
-    pool.push({ a: total, op: "÷", b, source: "收菜分篮", prompt: prompts[Math.floor(state.level / 5)]! });
-    if (share.equal) pool.push({ a: b, op: "×", b: share.each, source: "分好的菜篮",
+    pool.push({ a: total, op: "÷", b, source: "收菜分篮", prompt: prompts[tierAt(state.level)]! });
+    if (share.equal && b === share.baskets.length) pool.push({ a: b, op: "×", b: share.each, source: "分好的菜篮",
       prompt: `I have ${b} baskets with ${share.each} items in each. How many items in all?` });
   } else if (order.collected && state.level === 0) {
     // Later levels have a separate, one-off card for each picking count.
@@ -200,7 +137,10 @@ function gardenPool(state: GameState, random: Random): Problem[] {
       prompt: `I watered ${care.watered} of my ${care.total} plots. How many still need water?` });
   }
 
-  pool.push(...tripProblems(state, order, random));
+  if (state.level >= 5) {
+    const crops = shuffle(order.lines, random).map(line => line.crop);
+    pool.push(...tripProblems(state.level, limitFor(state, "garden"), crops, random));
+  }
   const rows = [0, 4, 8].filter(start =>
     [0, 1, 2, 3].every(offset => {
       const plot = state.plots[start + offset];
@@ -295,7 +235,7 @@ function twoSteps(state: GameState, range: Range, random: Random): Question[] {
   const [packed, brought, rows] = shuffle(table.filter(f => answer(f) < limit), random);
   // Eight plots give only three multiplication facts below eight.
   const shared = table[take(0, table.length - 1)]!;
-  const split = range === "garden" ? sharingProgress(state).baskets.length : shared.a;
+  const split = range === "garden" ? equalGroups(order.target, sharingProgress(state).baskets.length) : shared.a;
   const total = range === "garden" ? order.target : answer(shared);
   const x = range === "garden" ? order.lines[0]!.target : take(1, total - 1);
   const picked = take(1, Math.min(4, limit - rows!.a));
