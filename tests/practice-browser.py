@@ -54,6 +54,13 @@ with chromium() as browser:
             check_layout(page)
             capture(page, f"practice-{width}")
             assert problem(page) == ("3 + 4", 7)
+            if width == 320:
+                page.set_viewport_size({"width": 568, "height": 320})
+                check_layout(page)
+                click(".practice-toggle")
+                check_layout(page)
+                click(".practice-toggle")
+                page.set_viewport_size({"width": width, "height": height})
             click('.practice-choice:not(:text-is("7")) >> nth=0')
             assert page.locator(".practice-choice:disabled").count() == 1
             assert len(saved(page, BOOK)["review"]) == 1

@@ -241,9 +241,9 @@
   .practice-facts b { font-size: 16px; }
   .practice-blooms .garden-bloom { font-size: 29px; }
 }
-@media (min-width: 650px) and (max-height: 510px) {
+@media (min-width: 520px) and (max-height: 510px) {
   #practiceDialog { width: min(820px, calc(100vw - 16px)); }
-  #practicePage.is-task { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: 12px; }
+  #practicePage.is-task { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; gap: 12px; }
   .practice-choices { grid-template-columns: 1fr 1fr; }
   #practiceDialog .two-step .practice-equation { font-size: min(27px, 90cqi / var(--slots)); }
   .practice-tools { margin: 0; }
@@ -278,7 +278,6 @@
   .count-tray:not(.count-subtract):has(> :nth-child(7)) svg { width: 14px; height: 18px; }
   .practice-picture:has(.count-groups) { min-height: 50px; }
   #practiceDialog .practice-picture:has(.count-groups) + .practice-equation { margin-top: 5px; }
-  .practice-progress > b { white-space: nowrap; }
   .practice-board:has(.count-groups) + .practice-work .practice-feedback { font-size: 13px; }
 }
 
@@ -328,10 +327,29 @@
   .practice-progress { font-size: 12px; }
 }
 
-@media (max-width: 360px) and (max-height: 620px) {
+@media (max-width: 360px) and (max-height: 620px),
+  (min-width: 520px) and (max-height: 365px) {
   #practiceDialog:has(.practice-keypad) .practice-head { margin-bottom: 7px; }
   #practiceDialog:has(.practice-keypad) .practice-task { text-wrap: pretty; font-size: 15px; }
   #practiceDialog:has(.practice-keypad) .practice-picture { min-height: 36px; }
   #practiceDialog:has(.practice-keypad) .practice-equation { margin-top: 5px; }
   #practiceDialog:has(.practice-keypad) .practice-feedback { font-size: 13px; line-height: 1.25; min-height: 17px; }
+}
+
+/* On short landscape phones, keep the whole choice or number pad beside the story. */
+@media (min-width: 520px) and (max-height: 510px) {
+  #practiceDialog .practice-tools { margin: 0; gap: 5px; }
+  #practiceDialog .practice-tools button { padding-inline: 3px; font-size: 13px; white-space: nowrap; }
+  #practiceDialog .practice-keypad button { padding-inline: 2px; }
+  #practicePage.is-task { gap: 9px; }
+}
+@media (min-width: 520px) and (max-height: 365px) {
+  #practiceDialog { padding: 5px 8px 10px; }
+  #practiceDialog .practice-head { margin-bottom: 6px; }
+  #practiceDialog .practice-feedback { margin-block: 8px 6px; }
+  #practiceDialog .practice-picture { min-height: 36px; }
+  #practiceDialog .practice-equation { margin-top: 5px; font-size: min(32px, 86cqi / var(--slots)); }
+  #practiceDialog .practice-task { font-size: 15px; text-wrap: pretty; }
+  #practiceDialog .practice-choice { min-height: 48px; }
+  .practice-board { padding: 6px 8px 9px; }
 }
