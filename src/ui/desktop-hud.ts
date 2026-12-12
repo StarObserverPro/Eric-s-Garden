@@ -115,6 +115,7 @@ export function mountDesktopHud(): void {
   // Keep the order defined by the construction spec: interaction help first,
   // renderer/support second. Moving both nodes preserves their existing state.
   bottomRight.prepend(stageCorner);
+  move(requireElement("practiceBtn"), feedback);
   move(toast, feedback);
 }
 

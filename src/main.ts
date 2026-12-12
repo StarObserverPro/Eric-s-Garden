@@ -50,6 +50,7 @@ import { renderOrder, renderArithmeticCompletion, type SharingAction } from "./u
 import { cropArt, feedbackArt } from "./ui/arithmetic-art";
 import { hudArtImage, legacyHudArtName, setHudLabel } from "./ui/general-hud-art";
 import { gardenQuestion } from "./ui/arithmetic-learning";
+import { mountPractice } from "./ui/practice";
 import { renderLearningQuestion } from "./ui/arithmetic-question";
 import { createSceneSnapshot } from "./scene/snapshot";
 
@@ -121,6 +122,7 @@ let renderSettings = loadRenderSettings();
 let cameraView = loadCameraView(state.camera.zoom);
 let toastTimer = 0;
 let statsScrollBeforeQuestion = 0;
+const practice = mountPractice(() => state);
 
 syncSettingsControls(diagnostics, renderSettings);
 const runtime = new RenderRuntime({
@@ -150,6 +152,7 @@ function update(): void {
   setHudLabel(element.stars, "reward-star", String(state.stars));
 
   renderOrder(element.target, element.orderHud, state);
+  practice.refresh();
   const care = countCare(state.plots, MAX_STAGE);
   setHudLabel(element.water, "status-water", `还需 ${care.remaining} 块`);
   element.water.setAttribute("aria-label", `已浇 ${care.watered} 块，共 ${care.total} 块，还需 ${care.remaining} 块`);
@@ -187,7 +190,7 @@ function update(): void {
   } else {
     element.unlockIcon.replaceChildren(cropArt("strawberry"));
     element.unlockTitle.textContent = "草莓已经解锁";
-    element.unlockText.textContent = state.completed ? "秘密菜园 R2 已全部通关" : "最后一关，把它们照顾成熟吧";
+    element.unlockText.textContent = state.completed ? "五关都完成啦！" : "最后一关，把它们照顾成熟吧";
   }
 
   document.querySelectorAll<HTMLButtonElement>(".tool-btn").forEach((button) => {
@@ -217,7 +220,7 @@ function showLevelComplete(): void {
   element.levelDialog.querySelector(".celebration-icon")?.replaceChildren(hudArtImage("reward-star"));
   element.completeTitle.textContent = last ? "秘密菜园大丰收！" : "这一篮收好啦！";
   element.completeText.textContent = last
-    ? "你把 R2 的五关都照顾完了。"
+    ? "五关的菜都收齐了！"
     : `第 ${state.level + 1} 关完成，得到 3 颗星。`;
   element.reward.replaceChildren(
     rewardPill("⭐ +3"),
@@ -349,8 +352,9 @@ element.speakButton.addEventListener("click", () => {
   window.speechSynthesis.speak(utterance);
 });
 element.resetButton.addEventListener("click", () => {
-  if (window.confirm("要把 Eric 的秘密菜园重新从第 1 关开始吗？")) {
+  if (window.confirm("从第 1 关重新开始吗？菜园进度和口算记录都会清空。")) {
     state = resetState(localStorage);
+    practice.reset();
     element.levelDialog.close();
     element.stats.close();
     update();

@@ -75,6 +75,7 @@ function mountPortraitHud(): void {
   move(requireElement("levelBadge"), topHud);
   move(requireSelector(".mission-progress-row", mission), topHud);
   move(requireElement("starCount"), topHud);
+  move(requireElement("practiceBtn"), app);
   move(speakButton, topHud);
   move(statsButton, topHud);
 
