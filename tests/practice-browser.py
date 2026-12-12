@@ -20,6 +20,8 @@ def calculate(node):
 
 
 def problem(page):
+    assert page.locator('.practice-task[lang="en"]').count() == 1
+    assert page.locator(".practice-task mark").count() in (2, 3)
     equation = page.locator(".practice-equation").get_attribute("aria-label")
     left, right = equation.split(" = ")
     assert right == "?", equation
@@ -52,6 +54,13 @@ with chromium() as browser:
             check_layout(page)
             capture(page, f"practice-{width}")
             assert problem(page) == ("3 + 4", 7)
+            if width == 320:
+                page.set_viewport_size({"width": 568, "height": 320})
+                check_layout(page)
+                click(".practice-toggle")
+                check_layout(page)
+                click(".practice-toggle")
+                page.set_viewport_size({"width": width, "height": height})
             click('.practice-choice:not(:text-is("7")) >> nth=0')
             assert page.locator(".practice-choice:disabled").count() == 1
             assert len(saved(page, BOOK)["review"]) == 1
@@ -104,6 +113,14 @@ with chromium() as browser:
                 else:
                     page.keyboard.type(str(n))
                     page.keyboard.press("Enter")
+                assert saved(page, BOOK)["flowers"] == i + 8
+                if i == 2:
+                    assert page.locator("#flowerDialog[open]").is_visible()
+                    assert "10" in page.locator("#flowerTitle").inner_text()
+                    assert "请找妈妈要一朵小红花" in page.locator("#flowerMessage").inner_text()
+                    click("#flowerDialog button")
+                else:
+                    assert page.locator("#flowerDialog").is_hidden()
                 assert page.locator(".practice-equation").get_attribute("aria-label") == f"{question} = {n}"
                 click(".practice-next")
             page.keyboard.press("Escape")

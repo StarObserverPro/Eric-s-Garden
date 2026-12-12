@@ -35,7 +35,7 @@
   scroll-padding: 12px;
   padding: calc(var(--pad) * .75) var(--pad) var(--pad);
 }
-.toy-dialog :where(p, h2, h3, h4) { margin: 0; }
+:where(.toy-dialog) :where(p, h2, h3, h4) { margin: 0; }
 .toy-dialog :where(.dialog-head, .practice-head, h2) { display: flex; gap: 10px; align-items: center; }
 .toy-dialog :where(.dialog-head,.practice-head) { margin-bottom: 14px; }
 .toy-dialog h2 { flex: 1; color: var(--toffee); font-size: clamp(23px, 3.5vw, 30px); line-height: 1.3; }
@@ -155,4 +155,23 @@ body:has(.toy-dialog[open]) .toast { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .toy-dialog[open], .toy-dialog *, .toy-dialog button:enabled:is(:hover, :active) { animation: none; transition: none; transform: none; }
+}
+
+#flowerDialog {
+  text-align: center;
+  width: min(410px, 100vw - 28px);
+  padding: clamp(16px, 4vw, 26px) 10px 24px;
+  background: radial-gradient(ellipse at 50% 10%, #fff1ac, #fff9e9 67%);
+}
+#flowerDialog::backdrop { background: #17334780; }
+#flowerDialog svg { width: min(156px, 35vw, 31dvh); filter: drop-shadow(0 4px 3px #bd410533); }
+#flowerDialog[open] svg { animation: bloom .48s ease-out; }
+#flowerDialog h2 { display: block; margin-top: 10px; font-size: clamp(21px, 6vw, 28px); color: #a33522; }
+#flowerDialog p { margin: 10px 0 20px; font-size: clamp(17px, 5.4vw, 22px); }
+#flowerDialog button { min-width: 58%; }
+@media (max-width: 460px) {
+  .toy-dialog :where(.dialog-head, .practice-head) { gap: 9px; margin-bottom: 12px; }
+  .toy-dialog h2 { min-width: 0; font-size: clamp(18px, 5.35vw, 23px); gap: 6px; }
+  .toy-dialog .dialog-shell { padding-bottom: 16px; }
+  .toy-dialog :is(.practice-link, #questionBtn, #nextLevelBtn) { margin-top: 14px; }
 }

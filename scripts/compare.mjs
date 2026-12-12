@@ -42,7 +42,7 @@ async function pack(root, current) {
   const source = (path) => result.output.find((item) => item.fileName.endsWith(path)).source.toString();
   const icon = "data:image/svg+xml;base64," + encode(read(root, "favicon.svg"));
   const licenses = current
-    ? ["public/fonts/OFL.txt", "node_modules/three/LICENSE"]
+    ? ["public/fonts/OFL.txt", "node_modules/three/LICENSE", "public/fonts/Nunito-OFL.txt"]
     : ["node_modules/vgpu/LICENSE"];
   const attribution = licenses.map((file) => read(root, file).toString()).join("\n");
   let css = source(".css");

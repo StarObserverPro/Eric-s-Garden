@@ -16,19 +16,11 @@ export type CropId = keyof typeof CROPS;
 export type Tool = "harvest" | "water" | "spray";
 export type WeatherId = "sunny" | "partly-cloudy" | "cloudy" | "breezy" | "sunshower";
 
-export interface Question {
-  readonly text: string;
-  readonly answer: CropId | string;
-  readonly choices: readonly (CropId | string)[];
-  readonly numeric?: boolean;
-}
-
 export interface Level {
   readonly title: string;
   readonly hint: string;
   readonly weather: string;
   readonly targets: Readonly<Partial<Record<CropId, number>>>;
-  readonly question: Question;
 }
 
 export const LEVELS: readonly Level[] = [
@@ -37,57 +29,30 @@ export const LEVELS: readonly Level[] = [
     hint: "按下面的“播种”，菜地会自动播下这一关需要的种子。",
     weather: "☀️ 晴朗",
     targets: { carrot: 3, tomato: 4, corn: 1, pumpkin: 2 },
-    question: {
-      text: "这一关里，哪一种菜最多？",
-      answer: "tomato",
-      choices: ["carrot", "tomato", "pumpkin"],
-    },
   },
   {
     title: "照顾好第二篮蔬菜",
     hint: "叶子小的时候先浇水；看到小虫提示，再用赶虫保护它。",
     weather: "🌤️ 晴间多云",
     targets: { carrot: 2, tomato: 3, corn: 3, pumpkin: 2 },
-    question: {
-      text: "玉米和胡萝卜，哪一种更多？",
-      answer: "corn",
-      choices: ["corn", "carrot"],
-    },
   },
   {
     title: "新朋友：生菜来了",
     hint: "生菜长得快，但每一轮也要记得浇水。",
     weather: "🌥️ 多云",
     targets: { carrot: 2, tomato: 2, corn: 2, pumpkin: 2, lettuce: 4 },
-    question: {
-      text: "哪一种菜正好有 4 棵？",
-      answer: "lettuce",
-      choices: ["lettuce", "tomato", "corn"],
-    },
   },
   {
     title: "风吹过菜地，继续照料",
     hint: "这一关种类更多。先看目标，再决定你要先照顾哪一块。",
     weather: "🍃 微风",
     targets: { carrot: 2, tomato: 3, corn: 2, pumpkin: 1, lettuce: 4 },
-    question: {
-      text: "番茄比南瓜多几棵？",
-      answer: "2",
-      choices: ["1", "2", "3"],
-      numeric: true,
-    },
   },
   {
     title: "秘密菜园的草莓日",
     hint: "最后一关会解锁草莓。把整篮菜照顾到成熟吧！",
     weather: "🌦️ 太阳雨",
     targets: { carrot: 1, tomato: 2, corn: 2, pumpkin: 1, lettuce: 3, strawberry: 3 },
-    question: {
-      text: "草莓和生菜一共有几棵？",
-      answer: "6",
-      choices: ["5", "6", "7"],
-      numeric: true,
-    },
   },
 ] as const;
 
@@ -327,14 +292,14 @@ export function actOnPlot(state: GameState, plotIndex: number): ActionResult {
   state.harvested[crop] = harvestedCount(state, crop) + 1;
   state.totalHarvest[crop] = (Number(state.totalHarvest[crop]) || 0) + 1;
   const order = basketOrder(state);
-  addLog(state, "🧺", `摘到${CROPS[crop][0]}`, `已有 ${order.collected} 棵，还差 ${order.remaining} 棵装满。`);
+  addLog(state, "🧺", `摘到${CROPS[crop][0]}`, `篮里有 ${order.collected} 棵了。`);
   const finished = !wasComplete && order.complete;
   if (finished) {
     state.stars += 3;
     addLog(state, "⭐", `第 ${state.level + 1} 关完成`, `${order.lines.map((line) => line.collected).join(" + ")} = ${order.target}，这一篮装满啦！得到 3 颗星。`);
   }
   return {
-    toast: order.complete ? "🧺 这一篮装满啦！" : `${CROPS[crop][1]} 已有 ${order.collected} / ${order.target}，还差 ${order.remaining} 棵。`,
+    toast: order.complete ? "🧺 这一篮装满啦！" : state.level > 0 ? undefined : `${CROPS[crop][1]} 已有 ${order.collected} / ${order.target}，还差 ${order.remaining} 棵。`,
     toastMs: 900,
     finished,
   };

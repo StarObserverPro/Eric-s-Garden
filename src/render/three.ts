@@ -1,8 +1,21 @@
+import { targetStamp } from "./planting";
+import { MAX_STAGE, type CropId } from "../game/model";
 import { bed } from "./view";
 import * as T from "three";
 import type { GardenView, Viewport } from "./view";
 import { makeToy, setToyBlink } from "./toys";
 import { makeClay } from "./clay";
+
+function makeTarget(crop: CropId) {
+  const root = new T.Group();
+  const map = new T.CanvasTexture(targetStamp(crop));
+  map.colorSpace = T.SRGBColorSpace;
+  const sprite = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false, toneMapped: false }));
+  sprite.position.y = .32;
+  sprite.scale.set(1.12, 1.12, 1);
+  root.add(sprite);
+  return root;
+}
 
 // A painted cyclorama behind the rolling edge of the physical clay model.
 function sky() {
@@ -236,7 +249,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
         if (cell.id !== id) {
           cell.group.remove(cell.toy);
           if (id && p.crop) {
-            if (!stock.has(id)) stock.set(id, makeToy(p.crop, p.stage));
+            if (!stock.has(id)) stock.set(id, p.stage ? makeToy(p.crop, p.stage) : makeTarget(p.crop));
             cell.toy = stock.get(id)!.clone();
             cell.group.add(cell.toy);
           }
@@ -248,14 +261,15 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
         patch.visible = p.watered && !p.harvested;
         if (patch.visible)
           patch.scale.setScalar(1.64 * (still ? 1 : Math.min(1, 0.12 + (t - cell.wetAt) * 3.4)));
-        shadow.visible = true;
+        shadow.visible = !id || p.stage > 0;
         if (!id) shadow.scale.set(0.59, 1, 0.43);
-        if (id) {
+        if (id && p.stage) {
           const age = t - cell.changed;
           const phase = t * 2.4 + index * 5.2;
           const wave = Math.sin(phase);
           const pop = still ? 0 : Math.exp(-age * 7) * Math.sin(18 * age - 1) * 0.29;
           const v = still ? 0 : wave * 0.018;
+          toy.position.y = !still && p.stage === MAX_STAGE ? .025 * (1 + wave) : 0;
           toy.rotation.order = "YXZ";
           toy.rotation.y = angle + 0.11 * Math.sin(index * 68) - group.position.x * 0.026;
           toy.rotation.z = 0.055 * Math.sin(index * 47) + v * (weather === "breezy" ? 4 : 1);
@@ -265,7 +279,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
           shadow.scale.setScalar(0.44 + 0.26 * p.stage + v);
         }
         projected.copy(group.position);
-        projected.y = p.stage * 0.14;
+        projected.y = p.stage ? p.stage * 0.14 : 0.32;
         projected.project(camera);
         cell.x = (projected.x + 1) * vp.width * 0.5;
         cell.y = (1 - projected.y) * vp.height * 0.5;
@@ -282,6 +296,11 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
       const resources = new Set<T.Material | T.BufferGeometry | T.Texture>([backdrop, reflection]);
       for (const root of [scene, ...stock.values()])
         root.traverse((o) => {
+          if (o instanceof T.Sprite) {
+            resources.add(o.material);
+            if (o.material.map) resources.add(o.material.map);
+            return;
+          }
           if (!(o instanceof T.Mesh || o instanceof T.Line)) return;
           resources.add(o.geometry);
           for (const m of ([] as T.Material[]).concat(o.material)) {

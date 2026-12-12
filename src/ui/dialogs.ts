@@ -40,4 +40,29 @@ export const dialogs = `
     <button type="button" id="closePractice" aria-label="关闭口算">×</button>
   </div>
   <div id="practicePage"></div>
+</dialog>
+<dialog id="flowerDialog" class="toy-dialog" aria-labelledby="flowerTitle" aria-describedby="flowerMessage">
+  <form method="dialog">
+    <svg viewBox="0 0 180 172" aria-hidden="true">
+      <defs>
+        <radialGradient id="petal" cx=".32" cy=".19" r=".85">
+          <stop stop-color="#ff9c96"/><stop offset=".4" stop-color="#ff5154"/><stop offset="1" stop-color="#d32143"/>
+        </radialGradient>
+        <radialGradient id="pollen" cx=".37" cy=".3" r=".7">
+          <stop stop-color="#fff692"/><stop offset=".65" stop-color="#ffd43b"/><stop offset="1" stop-color="#f69817"/>
+        </radialGradient>
+      </defs>
+      <path fill="#ef3e48" d="M72 93 37 156 60 150 69 170 94 111 114 170 123 150 146 156 108 93Z"/>
+      <g fill="url(#petal)">
+        ${Array.from({length: 6}, (_, i) => `<ellipse cx="90" cy="37" rx="29" ry="33" transform="rotate(${i*60} 90 73)"/>`).join("")}
+      </g>
+      <circle cx="90" cy="73" r="34" fill="url(#pollen)"/>
+      <path stroke="#65321e" stroke-width="6" stroke-linecap="round" d="M78 67v4m24-4v4"/>
+      <path stroke="#65321e" stroke-width="4" stroke-linecap="round" d="M83 81q7 10 14 0" fill="none"/>
+      <path fill="#ffb61a" d="M22 10q2 14 12 16-10 1-12 15-1-14-12-15 11-2 12-16M157 91q2 16 15 18-13 1-15 19-2-18-14-19 12-2 14-18"/>
+    </svg>
+    <h2 id="flowerTitle"></h2>
+    <p id="flowerMessage">请找妈妈要一朵小红花吧！</p>
+    <button class="practice-primary" autofocus>知道啦</button>
+  </form>
 </dialog>`;

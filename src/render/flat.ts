@@ -1,3 +1,5 @@
+import { seedling, targetStamp } from "./planting";
+import { MAX_STAGE } from "../game/model";
 import { bed } from "./view";
 import type { CropId, PlotState, WeatherId } from "../game/model";
 import type { GardenView, Viewport } from "./view";
@@ -299,18 +301,19 @@ function fruit(g: Brush, crop: CropId) {
 }
 
 function cropStamp(crop: CropId, stage: number) {
+  if (stage === 0) return targetStamp(crop);
   const g = layer(100, 100, 2.5);
   g.translate(50, 95);
   if (stage < 3) {
-    const tall = stage === 2;
-    const height = tall ? 36 : 20;
-    const blade = crop === "carrot" || crop === "corn";
-    pill(g, -3, -height - 2, 6, height + 3, 3, "#338d44");
-    for (const side of [-1, 1]) {
-      if (tall) puff(g, side * 17, -13, 16, 8.7, mint, side * -.45, true);
-      puff(g, side * 12, -height - 3 + side * 2, blade ? 20 : 17, blade ? 8 : 11, green, side * (blade ? -.87 : -.55), true);
+    const { top, leaves } = seedling(crop, stage === 2);
+    pill(g, -3, -top * 66 - 2, 6, top * 66 + 3, 3, "#338d44");
+    for (const l of leaves) {
+      const dx = Math.sin(l.angle) * l.reach * 65;
+      const dy = l.rise * 64 - Math.cos(l.angle) * l.reach * 14;
+      puff(g, dx / 2, -l.base * 66 - dy / 2, Math.hypot(dx, dy) * .6, l.width * 55,
+        ["#e2ff95", "#" + l.color.toString(16).padStart(6, "0"), "#217e3e"], Math.atan2(-dy, dx), true);
     }
-    if (tall) flower(g, 0, -height - 4, 8, crop === "strawberry" || crop === "tomato");
+    if (stage === 2 && (crop === "strawberry" || crop === "tomato")) flower(g, 0, -top * 66, 7, true);
   } else {
     const scale = stage === 3 ? .70 : 1;
     g.scale(scale, scale);
@@ -388,7 +391,7 @@ export function makeFlat(canvas: HTMLCanvasElement): GardenView {
       }
       // All plants grow together. Keep the same hit plane on harvested
       // plots, so the neighbouring targets never shrink as the rows empty.
-      const lift = plots.reduce((height, plot) => Math.max(height, plot.stage), 0) * 4.8;
+      const lift = plots.reduce((height, plot) => Math.max(height, plot.stage), 0) * 4.8 || 16;
       const ordered = plots.map(plot => {
         const col = bed(plot.index) % 4 - 1.5, row = Math.floor(plot.index / 4) - 1;
         const x = (col * c - row * s) * 100, y = (col * s + row * c) * 100 * pitch;
@@ -413,12 +416,16 @@ export function makeFlat(canvas: HTMLCanvasElement): GardenView {
           image = cropStamp(plot.crop, plot.stage);
           crops.set(key, image);
         }
+        if (!plot.stage) {
+          g.drawImage(image, x - 35, y - 51, 70, 70);
+          continue;
+        }
         const r = 12 + plot.stage * 5;
         spot(g, x + 4, y + 9, r, r * .34, "#682b204a");
         spot(g, x, y + 8, r * .74, r * .24, "#4b1a1661");
         g.save();
-        g.translate(x, y + 11);
         const phase = time * 2.6 + plot.index * 2.12;
+        g.translate(x, y + 11 - (plot.stage === MAX_STAGE ? 1.5 * (1 + Math.sin(phase)) : 0));
         g.rotate(.047 * Math.sin(plot.index * 4) + (weather === "breezy" ? .079 : .022) * Math.sin(phase));
         g.scale(.91, .87 + .014 * Math.cos(phase));
         g.drawImage(image, -50, -95, 100, 100);

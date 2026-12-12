@@ -50,6 +50,7 @@ export function createRuntime(
               ? "已成熟"
               : (p.watered ? "浇过水" : "待浇水") + (p.pest ? "，有虫" : "");
       btn.setAttribute("aria-label", `第 ${i + 1} 块 · ${crop} ${status}`);
+      btn.classList.toggle("ripe", !!p.crop && state.planted && !p.harvested && p.stage === MAX_STAGE);
       const marker = !p.harvested && p.crop && state.planted ? (p.pest ? "bug" : p.watered ? "wet" : "") : "";
       if (btn.dataset.mark !== marker) {
         btn.dataset.mark = marker;

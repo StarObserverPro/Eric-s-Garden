@@ -1,4 +1,4 @@
-import { basketOrder, MAX_STAGE, type PlotState, type GameState, type WeatherId } from "../game/model";
+import { basketOrder, type PlotState, type GameState, type WeatherId } from "../game/model";
 
 export interface Viewport {
   width: number;
@@ -27,7 +27,7 @@ export function visiblePlots(state: GameState): PlotState[] {
       state.plots[index] ?? {
         index,
         crop,
-        stage: crop ? MAX_STAGE : 0,
+        stage: 0, // A plan on empty soil, never a live harvest.
         harvested: false,
         watered: false,
         pest: false,

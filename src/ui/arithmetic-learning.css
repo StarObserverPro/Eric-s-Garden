@@ -95,3 +95,28 @@
   .question-crop-name { font-size: 13px; }
   .answer-result:not(:empty) { margin-top: 0; }
 }
+
+#statsDialog .question-reference:lang(en) {
+  grid-template-columns: auto auto;
+  justify-content: center;
+  column-gap: 10px;
+  text-align: center;
+  align-items: center;
+}
+.question-reference:lang(en) .arithmetic-art { justify-self: center; }
+.question-reference:lang(en) .question-crop-name {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.question-reference:lang(en) .question-reference-count { grid-area: 1 / 2; }
+#statsDialog .answer-btn:lang(en) { font-size: 15px; gap: 5px; padding-inline: 2px; }
+#levelDialog .sharing-title.word-problem { line-height: 1.42; text-wrap: balance; }
+@media (max-width: 540px) {
+  #statsDialog .answer-btn:lang(en) { flex-flow: column; font-size: clamp(13px, 3.9vw, 16px); }
+  .question-reference:lang(en) .question-crop-name { font-size: 14px; }
+  .question-title.word-problem { line-height: 1.36; font-size: clamp(17px, 5vw, 21px); }
+  #levelDialog .sharing-title.word-problem { font-size: clamp(16px, 4.6vw, 20px); }
+  .question-layout { gap: 12px; }
+}

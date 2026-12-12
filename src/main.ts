@@ -14,6 +14,7 @@ import {
   resetState,
   saveState,
   setTool,
+  sharingProgress,
   startSharing,
   putInBasket,
   takeFromBasket,
@@ -130,7 +131,7 @@ function update() {
   );
   const done = order.complete;
   instruction = !state.planted
-    ? `长大后，可以收 ${order.target} 棵菜！`
+    ? "虚线里是要种的菜，点「播种」吧！"
     : done
       ? state.completed
         ? "五关都收好啦！"
@@ -138,10 +139,12 @@ function update() {
       : care.remaining
         ? `还要浇 ${care.remaining} 块地`
         : care.pests
-          ? `还有 ${care.pests} 块地有小虫`
+          ? `还有 ${care.pests} 块地有虫，点「赶小虫」`
           : care.total
-            ? "浇好啦，让小苗长大吧！"
-            : `再摘 ${order.remaining} 棵就满啦`;
+            ? "浇好啦，点「长大」吧！"
+            : state.level === 0 && order.collected
+              ? `再摘 ${order.remaining} 棵就满啦`
+              : "菜熟啦！点闪光的菜收进篮子吧。";
   el("message").textContent = instruction;
   el("growLabel").textContent = !state.planted
     ? "播种"
@@ -168,7 +171,10 @@ function update() {
     holder.dataset.icon = icon;
     holder.replaceChildren(hudArtImage(icon));
   }
-  el("growBtn").classList.toggle("ready", !state.planted || (!care.remaining && !care.pests));
+  const next = !state.planted ? "sow" : done ? "done" : state.round === MAX_STAGE ? "pick"
+    : care.remaining ? "water" : care.pests ? "protect" : "grow";
+  el("growBtn").dataset.step = next;
+  el("growBtn").classList.toggle("ready", !care.remaining && !care.pests);
   for (const button of tools) {
     const active = state.planted && !done && state.tool === button.dataset.tool;
     button.setAttribute("aria-pressed", String(active));
@@ -189,7 +195,7 @@ function act(index: number, last = true) {
       ],
       { duration: 300 },
     );
-    showToast("这是收成预览，点「播种」种下小苗吧！");
+    showToast("虚线是种植目标，点「播种」吧！");
     ding(470 + index * 22);
     return;
   }
@@ -218,14 +224,18 @@ function act(index: number, last = true) {
 function shareAction(action: SharingAction): void {
   if (action.kind === "start") commit(startSharing(state));
   else if (action.kind === "restart") commit(restartSharing(state));
-  else if (action.kind === "put") commit(putInBasket(state, action.basket));
+  else if (action.kind === "put") {
+    const result = putInBasket(state, action.basket);
+    commit(result);
+    if (sharingProgress(state).equal) practice.credit(`share-${state.level}`);
+  }
   else if (action.kind === "take") commit(takeFromBasket(state, action.basket));
 }
 
 function commit(result: ActionResult): void {
   saveState(localStorage, state);
   update();
-  if (result.toast) showToast(result.toast, result.toastMs);
+  if (result.toast && el("growBtn").dataset.step !== "grow") showToast(result.toast, result.toastMs);
   if (result.finished) showLevelComplete();
 }
 
@@ -311,7 +321,9 @@ function startQuestion(): void {
   statsScrollBeforeQuestion = element.stats.querySelector(".dialog-shell")?.scrollTop ?? 0;
   element.stats.dataset.learning = "true";
   element.questionBox.hidden = false;
-  renderLearningQuestion(element.questionBox, gardenQuestion(state), () => endQuestion());
+  const question = gardenQuestion(state);
+  renderLearningQuestion(element.questionBox, question, () => endQuestion(),
+    () => practice.credit(`table-${state.level}-${question.source}`));
   // The needed column is copied into the question surface before unrelated
   // statistics are collapsed. Start at the title, not the old table scroll.
   element.stats.querySelector(".dialog-shell")?.scrollTo(0, 0);

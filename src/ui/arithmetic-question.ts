@@ -1,13 +1,15 @@
-import { CROPS } from "../game/model";
+import { cropLabels } from "../game/english";
+import { fillPrompt } from "./prompt";
 import { cropArt, equation, feedbackArt, numberTile } from "./arithmetic-art";
 import type { LearningQuestion } from "./arithmetic-learning";
 
 /** The question and the evidence it needs share one surface, not two overlays. */
-export function renderLearningQuestion(container: HTMLElement, question: LearningQuestion, back: () => void): void {
+export function renderLearningQuestion(container: HTMLElement, question: LearningQuestion, back: () => void, onCorrect: () => void): void {
   container.replaceChildren();
   container.dataset.source = question.source;
   const source = node("p", "question-source", question.sourceLabel);
-  const title = node("h3", "question-title", question.prompt);
+  const title = node("h3", "question-title");
+  fillPrompt(title, question.prompt);
   title.tabIndex = -1;
   const layout = node("div", "question-layout");
   const references = node("div", "question-references");
@@ -16,9 +18,10 @@ export function renderLearningQuestion(container: HTMLElement, question: Learnin
   for (const {crop, count} of question.references) {
     const item = node("div", "question-reference");
     item.setAttribute("role", "listitem");
+    item.lang = "en";
     item.dataset.crop = crop;
     item.dataset.count = String(count);
-    item.append(cropArt(crop), node("span", "question-crop-name", CROPS[crop][0]), node("b", "question-reference-count", String(count)));
+    item.append(cropArt(crop), node("span", "question-crop-name", cropLabels[crop]), node("b", "question-reference-count", String(count)));
     references.append(item);
   }
   const work = node("div", "question-work");
@@ -31,6 +34,7 @@ export function renderLearningQuestion(container: HTMLElement, question: Learnin
   for (const choice of question.choices) {
     const button = node("button", "answer-btn");
     button.type = "button";
+    button.lang = "en";
     button.dataset.answer = choice.value;
     if (choice.crop) button.append(cropArt(choice.crop));
     button.append(choice.count === undefined ? document.createTextNode(choice.label) : numberTile(choice.count));
@@ -46,6 +50,7 @@ export function renderLearningQuestion(container: HTMLElement, question: Learnin
         success.prepend(feedbackArt("correct"));
         result.append(success, equation(question.equation), node("p", "question-explanation", question.explanation));
         result.focus({ preventScroll: true });
+        onCorrect();
       } else {
         // No penalty, countdown, red failure screen, or hidden references.
         result.append(feedbackArt("retry"), document.createTextNode("再看看上面的数量，试一次。"));

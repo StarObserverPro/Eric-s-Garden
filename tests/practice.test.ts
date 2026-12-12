@@ -3,10 +3,10 @@ import {
   LEVELS, MAX_STAGE, actOnPlot, basketOrder, blankState, plant, putInBasket, startSharing,
 } from "../src/game/model";
 import {
-  answer, deal, expression, factKey, focusGroups, operators, ROUND_SIZE, withChoices, type Focus, type Range, type Settings,
+  answer, deal, expression, factKey, focusGroups, operators, pickingProblem, ROUND_SIZE, withChoices, type Focus, type Range, type Settings,
 } from "../src/game/practice";
 import {
-  BOOK_KEY, emptyBook, flagForReview, loadBook, recordSolution, reviewQuestions, saveBook,
+  BOOK_KEY, creditAnswer, emptyBook, flagForReview, loadBook, recordSolution, reviewQuestions, saveBook,
 } from "../src/game/practice-book";
 
 const opts: Settings = { range: "garden", focus: "all", input: "choice" };
@@ -30,6 +30,11 @@ describe("garden arithmetic", () => {
             expect(new Set(cards.map(q => q.op))).toEqual(new Set(focusGroups[focus]));
             for (const q of cards) {
               const result = answer(q);
+              expect(q.prompt).toMatch(/^[A-Za-z].*\?$/);
+              expect(q.prompt).not.toMatch(/[\u4e00-\u9fff]/);
+              const numbers = q.prompt.match(/\d+/g)!.map(Number);
+              const expected = q.first ? [q.first.a, q.first.b, q.op === "÷" || q.op === "×" ? q.b : q.a] : [q.a, q.b];
+              expect(numbers.sort()).toEqual(expected.sort());
               const max = range === "garden" ? basketOrder(state).target : range;
               expect(q.a <= max && q.b <= max && result <= max).toBe(true);
               expect(result >= 0 && Number.isInteger(result)).toBe(true);
@@ -113,6 +118,28 @@ describe("garden arithmetic", () => {
     }
   });
 
+  test.each([1, 2, 3, 4])("level %i picking stories follow each real harvest", level => {
+    const state = { ...blankState(), level };
+    expect(pickingProblem(state)).toBeUndefined();
+    plant(state);
+    state.round = MAX_STAGE;
+    state.tool = "harvest";
+    for (const plot of state.plots) {
+      if (!plot.crop) continue;
+      plot.stage = MAX_STAGE;
+      const result = actOnPlot(state, plot.index);
+      const order = basketOrder(state);
+      const story = pickingProblem(state);
+      if (order.complete) expect(story).toBeUndefined();
+      else {
+        expect(result.toast).toBeUndefined();
+        expect(story!.prompt).not.toMatch(/[\u4e00-\u9fff]/);
+        expect(story!.prompt.match(/\d+/g)!.map(Number).sort()).toEqual([order.target, order.collected].sort());
+        expect(answer(story!)).toBe(order.remaining);
+      }
+    }
+  });
+
   test("choices vary in position across seeds", () => {
     const random = rng(11);
     const positions = new Set<number>();
@@ -124,6 +151,27 @@ describe("garden arithmetic", () => {
 });
 
 describe("local practice notes", () => {
+  test("only correct answers count across sessions, including 10 and 20, with no replay credit", () => {
+    let json = JSON.stringify({ flowers: 8 }); // older notebook
+    const storage = { getItem: () => json, setItem: (_: string, v: string) => { json = v; }, removeItem: () => {} };
+    let book = loadBook(storage);
+    const p = deal(blankState(), opts)[0]!;
+    flagForReview(book, p);
+    expect(book.flowers).toBe(8);
+    expect(creditAnswer(book, "table-0-target")).toBe(false);
+    saveBook(storage, book);
+    book = loadBook(storage);
+    expect(creditAnswer(book, "table-0-target")).toBe(false);
+    expect(recordSolution(book, p, false, "pick-1-2")).toBe(true);
+    expect(recordSolution(book, p, false, "pick-1-2")).toBe(false);
+    expect(book.flowers).toBe(10);
+    expect(book.tally["+"]).toEqual({ solved: 1, first: 0 });
+    for (let i = 11; i < 20; i++) expect(recordSolution(book, p, true)).toBe(false);
+    expect(creditAnswer(book, "share-1")).toBe(true);
+    expect(creditAnswer(book, "share-1")).toBe(false);
+    expect(book.flowers).toBe(20);
+  });
+
   test("a retry never doubles the total, one later independent answer retires the fact", () => {
     const book = emptyBook();
     const q = deal(blankState(), opts)[0]!;
