@@ -314,6 +314,13 @@ with chromium("--disable-webgl") as browser:
             click("#levelBadge")
             check_dialog(page, "#routeDialog")
             assert page.locator("#routeBody canvas").count() == 12
+            assert page.locator("#routeBody canvas").evaluate_all("""cards => cards.every(card => {
+                const box = card.closest('.route-stop').getBoundingClientRect();
+                const rect = card.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0 &&
+                    rect.left >= box.left && rect.right <= box.right &&
+                    rect.top >= box.top && rect.bottom <= box.bottom;
+            })""")
             assert page.locator(".route-levels span").count() == 40
             assert page.locator(".route-levels span.passed").count() == 5
             assert page.locator('.route-levels [aria-current="step"]').inner_text() == "6"
