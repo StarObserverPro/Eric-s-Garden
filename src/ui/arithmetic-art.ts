@@ -3,7 +3,7 @@ import type { CropId } from "../game/model";
 const spriteUrl = new URL("./art/arithmetic-r1/runtime.svg", import.meta.url).href;
 const NS = "http://www.w3.org/2000/svg";
 export type FeedbackArt = "correct" | "retry" | "water" | "star" | "seed" | "basket";
-export type MathPart = number | "+" | "−" | "×" | "÷" | "=" | ">" | "<";
+export type MathPart = number | "?" | "(" | ")" | "+" | "−" | "×" | "÷" | "=" | ">" | "<";
 const operators: Partial<Record<MathPart, string>> = {
   "+": "plus", "−": "minus", "×": "multiply", "÷": "divide", "=": "equals",
 };
@@ -49,7 +49,14 @@ export function equation(parts: readonly MathPart[], className = ""): HTMLElemen
   let pair = document.createElement("span");
   pair.className = "math-pair";
   parts.forEach((part, index) => {
-    if (typeof part !== "number") {
+    if (part === "(" || part === ")") {
+      pair.append(Object.assign(document.createElement("span"), { className: "math-parenthesis", textContent: part }));
+    } else if (part === "?") {
+      const blank = document.createElement("span");
+      blank.className = "math-blank";
+      blank.textContent = "?";
+      pair.append(blank);
+    } else if (typeof part !== "number") {
       if (pair.childNodes.length) row.append(pair);
       pair = document.createElement("span");
       pair.className = "math-pair";

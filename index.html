@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f5f0de" />
-  <meta name="description" content="Eric 的秘密菜园 — 程序土壤、草花风场和天气中的小菜园。" />
+  <meta name="description" content="Eric 的秘密菜园 — 种菜、浇水、分菜篮，边玩边练加减乘除。" />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="manifest" href="./site.webmanifest" />
   <title>Eric 的秘密菜园</title>
@@ -15,12 +15,15 @@
       <div class="brand-wrap">
         <div class="brand-mark" data-hud-art="brand-sprout" aria-hidden="true"></div>
         <div>
-          <div class="eyebrow">ERIC'S SECRET GARDEN · VGPU R1</div>
+          <div class="eyebrow">ERIC'S SECRET GARDEN</div>
           <h1>Eric 的秘密菜园</h1>
         </div>
       </div>
 
       <div class="top-actions">
+        <button id="practiceBtn" class="practice-sign" type="button" aria-haspopup="dialog">
+          <span>练口算</span><b></b><span aria-hidden="true">›</span>
+        </button>
         <button id="speakBtn" class="icon-btn" type="button" aria-label="朗读今天的任务" title="朗读今天的任务"><span data-hud-art="utility-speak"></span></button>
         <button id="statsBtn" class="pill-btn" type="button"><span data-hud-art="utility-stats"></span> 统计表</button>
         <button id="resetBtn" class="icon-btn quiet" type="button" aria-label="重新开始" title="重新开始"><span data-hud-art="utility-reset"></span></button>
@@ -159,6 +162,7 @@
           <tfoot id="statsFoot"></tfoot>
         </table>
       </div>
+      <button id="statsPractice" class="practice-link" type="button">用这张表练口算</button>
       <button id="questionBtn" class="secondary-btn" type="button"><span data-hud-art="learning-hint"></span> 看表格想一想</button>
       <div id="questionBox" class="question-box" hidden></div>
     </form>
@@ -173,8 +177,18 @@
       <p id="completeText">你完成了今天的菜园任务。</p>
       <div id="levelReward" class="reward-row"></div>
       <div id="levelQuestion" class="level-question"></div>
+      <button id="harvestPractice" class="practice-link" type="button">用这篮菜练口算</button>
       <button id="nextLevelBtn" class="primary-btn" type="button">下一关 →</button>
     </form>
+  </dialog>
+
+  <dialog id="practiceDialog" aria-labelledby="practiceTitle">
+    <div class="practice-head">
+      <h2 id="practiceTitle"><span data-hud-art="brand-sprout"></span>菜园口算</h2>
+      <button type="button" id="choosePractice">选题</button>
+      <button type="button" id="closePractice" aria-label="关闭口算">×</button>
+    </div>
+    <div id="practicePage"></div>
   </dialog>
 
   <script type="module" src="/src/ui/portrait-mobile.ts"></script>

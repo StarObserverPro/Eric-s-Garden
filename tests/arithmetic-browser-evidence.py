@@ -183,6 +183,17 @@ def share(page, touch, name):
     activate(page, '[data-focus-key="restart"]', touch)
     activate(page, '[data-focus-key="put-0"]', touch)
     partial = saved(page)["sharing"]
+    # A practice distribution never moves a real harvest token.
+    snapshot = saved(page)
+    activate(page, "#harvestPractice", touch)
+    assert page.locator("dialog[open]").count() == 1
+    assert page.locator(".practice-equation").get_attribute("aria-label") == f"{total} ÷ {baskets} = ?"
+    activate(page, ".practice-hint", touch)
+    activate(page, f'.practice-choice:text-is("{each}")', touch)
+    activate(page, "#closePractice", touch)
+    page.locator("#levelDialog[open]").wait_for()
+    assert saved(page) == snapshot
+    assert_tokens(page, total)
     page.reload(wait_until="networkidle")
     ready(page)
     activate(page, "#growBtn", touch)
