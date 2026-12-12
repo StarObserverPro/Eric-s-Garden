@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Eric 的秘密菜园 · 新旧对照</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        height: 100vh;
+        height: 100dvh;
+        background: #fff9e6;
+        display: flex;
+        flex-direction: column;
+        color: #30553a;
+        font:
+          bold 15px system-ui,
+          sans-serif;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: max(5px, env(safe-area-inset-top)) 6px 5px;
+      }
+      button {
+        border: none;
+        background: #f5e8cd;
+        color: #5d4326;
+        font: inherit;
+        min-height: 36px;
+        border-radius: 30px;
+        padding: 0 16px;
+        cursor: pointer;
+      }
+      button[aria-pressed="true"] {
+        background: #227647;
+        color: white;
+      }
+      iframe {
+        display: block;
+        flex: auto;
+        width: 100%;
+        min-height: 0;
+        border: none;
+        background: #81d6ff;
+      }
+      small {
+        margin: 0 12px;
+      }
+      @media (max-width: 680px) {
+        small {
+          display: none;
+        }
+        button {
+          font-size: 14px;
+          padding: 0 12px;
+        }
+      }
+      @media (max-height: 450px) {
+        nav {
+          padding: 2px;
+        }
+        button {
+          min-height: 29px;
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="选择试玩版本">
+      <button id="new" aria-pressed="true">新版 · 充气菜园</button>
+      <button id="old" aria-pressed="false">旧版 · 第 10 版</button>
+      <small>切换版本会保留已保存的种菜进度和口算记录</small>
+    </nav>
+    <iframe title="Eric 的秘密菜园" allow="fullscreen"></iframe>
+    <script>
+      const copies = { new: "__NEW_GARDEN__", old: "__OLD_GARDEN__" };
+      const buttons = document.querySelectorAll("button");
+      const frame = document.querySelector("iframe");
+      // Both documents use the same storage origin. Run just one render loop at a time.
+      function show(id) {
+        for (const button of buttons) button.setAttribute("aria-pressed", String(button.id === id));
+        const bytes = Uint8Array.from(atob(copies[id]), (char) => char.charCodeAt(0));
+        frame.srcdoc = new TextDecoder().decode(bytes);
+      }
+      for (const button of buttons)
+        button.onclick = () => {
+          if (button.getAttribute("aria-pressed") !== "true") show(button.id);
+        };
+      show("new");
+    </script>
+  </body>
+</html>

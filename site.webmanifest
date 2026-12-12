@@ -1,10 +1,10 @@
 {
   "name": "Eric 的秘密菜园",
   "short_name": "秘密菜园",
-  "description": "照料、采摘、观察天气和读表格的小菜园。",
+  "description": "种菜、收菜，在彩泥菜园里练四则口算。",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f7f2df",
-  "theme_color": "#f5f0de",
+  "theme_color": "#85d6ff",
   "icons": []
 }

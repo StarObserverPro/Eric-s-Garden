@@ -1,142 +1,49 @@
-# Eric's Garden verification R1
+# 验收充气玩具版
 
-Verification is **proportional evidence**, not a ritual. Run the smallest checks that prove the changed contract, then use the hosted final-head check as integration evidence. A broad green build cannot replace a missing visual, interaction, lifecycle, or performance observation.
+先确定要验证的行为。改出题规则时检查数字和答案，改视角时还要点到画面里的菜。仅修改文档时核对路径、命令和版本归属即可。
 
-No test result by itself authorizes merge or production deployment.
+## 本地检查
 
-## 1. Current repository baseline
+使用 Node.js 22 安装锁定版本的依赖。`npm run check` 依次运行 Vitest、TypeScript 检查和 Vite 生产构建。
 
-The repository-owned local integration entry is:
-
-```bash
+```sh
+npm ci
 npm run check
 ```
 
-It currently composes:
+需要浏览器验证时，让第一个终端持续提供刚构建的 `dist/`。
 
-1. `npm run shader:check` — validates the tracked WGSL modules with vgpu;
-2. `npm run test` — Vitest coverage for game, scene-snapshot, render-mock and render-node contracts;
-3. `npm run build` — strict TypeScript plus the production Vite build.
+```sh
+python -m http.server --bind 127.0.0.1 --directory dist 4175
+```
 
-The hosted `.github/workflows/verify.yml` additionally installs vgpu's portable CPU renderer, runs `vgpu doctor`, executes `npm run check`, starts the production preview, and captures a headless **Canvas fallback** screenshot/DOM packet.
+在另一个终端的 Python 虚拟环境中安装 Playwright。已有可用的 Chrome 或 Chromium 时，可以跳过浏览器安装。
 
-That same workflow contains an additional browser-WebGPU architecture smoke, but it is changed-path scoped to renderer/runtime ownership, vgpu lifecycle integration and related build wiring. When activated, it proves that the production build remains on `vgpu · WebGPU` in a WebGPU-enabled browser. It is deliberately **not** a generic visual/modeling gate: crop, soil, vegetation, hardscape or material modeling work should validate the changed model/material itself unless that work also changes renderer/resource architecture.
+```sh
+python -m pip install playwright==1.57.0
+python -m playwright install chromium
+python tests/practice-browser.py
+python tests/three-browser.py
+python tests/arithmetic-browser-evidence.py
+```
 
-That distinction matters:
+[浏览器测试配置](../tests/browser_support.py)默认连接 `http://127.0.0.1:4175`。`ARITHMETIC_URL` 可指定其他本地预览地址，`ARITHMETIC_BROWSER` 可指定浏览器可执行文件，`ARITHMETIC_EVIDENCE` 可指定截图目录。包含重置操作的测试用隔离的浏览器环境运行。
 
-- the portable CPU renderer and Node tests prove bounded shader/render compatibility;
-- the hosted `--disable-gpu` screenshot proves the playable Canvas fallback and production wiring;
-- the architecture-scoped browser step proves the WebGPU/vgpu startup/presentation seam when that seam changes;
-- model/material evidence does not become architecture evidence merely because it uses vgpu;
-- a screenshot existing does not prove aesthetic acceptance.
+| 检查 | 主要验证内容 |
+| --- | --- |
+| [口算](../tests/practice-browser.py) | 混合四则、提示与重练、两步运算、键盘和触屏输入，练习前后菜园进度不变 |
+| [三维与回退](../tests/three-browser.py) | WebGL 2 启动，答题和浇水，人为触发上下文丢失，切到 Canvas 后继续操作，刷新后核对存档 |
+| [五关实玩](../tests/arithmetic-browser-evidence.py) | 兼容画面中的桌面和触屏操作、照料、收菜、看表、分篮、通关和重置 |
 
-## 2. Evidence layers
+[GitHub Verify](../.github/workflows/verify.yml) 在 PR 和主分支上执行构建与浏览器检查。以对应提交的结果为准。三维脚本使用 SwiftShader 验证绘制路径，真实设备的流畅程度需要另测。
 
-Use only the layers affected by the change.
+## 看画面，也要点到菜
 
-1. **Worklet evidence** — the smallest direct checks for the active packet's acceptance items.
-2. **Integration evidence** — `npm run check` and the hosted Verify result on the exact final PR head when broad integration is part of the changed seam.
-3. **Browser evidence** — a representative production-build journey when browser/runtime behavior can fail independently of source tests.
-4. **Visual evidence** — exact-state screenshots or recordings for visible rendering/layout changes.
-5. **Performance evidence** — fixed conditions and identified hardware when the claim is about frame cost, GPU behavior, or resource pressure.
-6. **Production canary** — a separate, changed-journey check after an explicitly authorized deployment.
+- **开场与生长**。在同一关比较收成预览、播种、浇水、虫害和成熟。开场菜篮应为空。果蔬的高光应随视角变化，菜地保留柔和的起伏和压痕。湿土、干土与空地要能区分。
+- **手势与可读性**。在桌面和竖屏手机上转动、缩放后，分别点最远和最近的菜。划过一排菜苗，确认只有经过的地块得到浇灌。拖动草地时，画面应转动，邻近的菜不应被误浇。检查角落里的操作是否被按钮挡住。打开两步题，确认数字、运算符、说明和输入区在小屏仍清楚。
+- **存档与资源**。按[旧存档检查](../UPGRADE_NOTES.md#旧存档)核对跨版本续玩。改渲染调度时再检查隐藏、恢复、退出和重新进入，避免同一页面存在两套绘制循环。
+- **证据范围**。记录提交、浏览器、视口与实际渲染路径。画面比较固定关卡、播种阶段、相机和天气。性能比较另记设备、像素比、帧耗时与绘制次数。注明未能测试的条件。
 
-Do not repeatedly run every layer after every edit. Run focused checks early; use broader integration or browser evidence only when the changed contract actually crosses those seams.
+## 发布后抽查
 
-## 3. Minimum evidence by change
-
-| Change | Minimum evidence | Usually not required |
-| --- | --- | --- |
-| Documentation/repository notes | exact diff and link/path review | application build, browser smoke |
-| Game logic/save semantics | focused deterministic tests; round trip/reset when affected | renderer visual matrix |
-| UI/input | affected interaction at relevant desktop/touch size; focused tests if present | unrelated GPU tests |
-| WGSL/material/geometry/modeling | focused shader/model validation; representative mock/Node or visual evidence for the changed model as applicable | WebGPU architecture browser smoke unless renderer/resource ownership also changed |
-| Renderer/resource lifecycle | focused tests plus architecture-scoped WebGPU browser load/re-entry/disposal or forced failure when the seam changes | every level, every viewport, unrelated model acceptance |
-| Canvas fallback | forced unsupported/init/render/device-loss path as applicable; playable interaction | WebGPU performance claim |
-| WebGPU/vgpu browser behavior | production build on a browser/device with WebGPU active; confirm the active renderer and representative frame | treating Canvas CI as equivalent |
-| Performance/LOD/DPR | fixed seed/state, viewport, DPR, instance tier and identified hardware; record frame/draw/pass/resource metrics | software-renderer FPS claims |
-| Cross-owner architecture seam | affected tests, residual-reference review, browser journey and rollback evidence proportional to the seam | unrelated feature acceptance |
-
-When an acceptance item is visible to Eric, map it to visible evidence; a source-shape assertion is not a substitute.
-
-## 4. Browser and visual evidence
-
-For a representative browser capture, record enough state to reproduce the claim:
-
-- exact commit/build or PR head;
-- browser/device class;
-- viewport and DPR;
-- active renderer (`vgpu` or Canvas fallback);
-- level/weather/garden state and any fixed seed/time/camera controls available;
-- screenshot or recording;
-- console/runtime/network failures relevant to the journey;
-- render diagnostics when relevant: FPS, CPU frame time, passes, draws, instances, resources and effective DPR.
-
-For a visual regression, compare the same state before and after. Do not change camera, viewport, weather, seed, time, or quality tier between captures unless that variable is the subject of the test.
-
-Use [`docs/skills/render-visual-qa/SKILL.md`](skills/render-visual-qa/SKILL.md) for interactive rendering diagnosis.
-
-### WebGPU claim boundary
-
-Before calling a browser result “WebGPU evidence,” confirm both:
-
-1. the browser exposes usable WebGPU; and
-2. Eric's Garden reports the vgpu renderer as active for the captured state.
-
-A software/CPU backend can be excellent deterministic correctness evidence, but it is not target-GPU performance evidence. A fallback Canvas capture can prove resilience, but not WebGPU rendering.
-
-The architecture browser smoke is a regression check for the renderer lifecycle seam, not a standing requirement for every vgpu-authored model. A model-only change should not acquire architecture verification obligations unless it also changes initialization, Surface/frame usage, renderer ownership, resource lifecycle, fallback switching, build integration or another browser-only renderer contract.
-
-## 5. Result language
-
-Keep claims bounded. Prefer statements such as:
-
-- `shader validation: pass`;
-- `game/save contract: pass`;
-- `production build: pass`;
-- `Canvas fallback browser smoke: pass`;
-- `WebGPU architecture browser smoke: pass`;
-- `WebGPU browser visual: not checked`;
-- `target-device performance: blocked — no representative GPU available`.
-
-For a required claim, use:
-
-- `pass` — exact-target evidence exists and satisfies the stated contract;
-- `fail` — the product or test assertion ran and failed;
-- `blocked` — required evidence could not be executed or trusted;
-- `not_checked` — intentionally not run yet;
-- `not_applicable` — outside the changed seam.
-
-Do not turn missing required evidence into a pass.
-
-## 6. Performance evidence
-
-Performance comparisons require controlled conditions. At minimum record:
-
-- base SHA and head SHA;
-- browser/device/GPU class;
-- viewport and DPR;
-- quality/instance tier (for example 500 / 1,500 / 4,000 vegetation instances);
-- representative garden state and camera;
-- warm-up method and sample duration;
-- FPS/frame time plus draws, passes, instances and resource counts when available.
-
-Compare base and head under the same conditions. Software rendering is useful for determinism and compatibility, not for declaring integrated-GPU, mobile, thermal, or frame-pacing performance.
-
-## 7. Production canary
-
-After deployment authorization and deployment of an exact merged `main` SHA:
-
-1. confirm the live site corresponds to that approved source/build;
-2. load the changed production journey;
-3. confirm the expected renderer/fallback behavior for that journey;
-4. check for uncaught runtime errors and obvious interaction failure;
-5. capture only the evidence needed for the changed surface.
-
-A successful deploy action is not runtime proof. A canary is not a request to replay the whole game after every release.
-
-## 8. What this repository intentionally does not inherit
-
-Eric's Garden does not adopt Crystal Garden's global gate map, risk database, current-route ledger, test-inventory bureaucracy, or large browser-scenario matrix. Those mechanisms addressed a much larger repository and should not be recreated here unless this project's real complexity later justifies them.
-
-The durable parts we keep are simpler: proportional evidence, exact-head provenance, separate claim boundaries, representative browser evidence for browser-only risks, and a separate post-deploy canary.
+仅在实际部署后，核对发布版本和正式网址。在正式页面检查本次改动的入口、画面、输入和返回路径，确认实际启用的渲染方式，查看页面异常与资源加载错误。使用现有玩家的浏览器时，避免为验证而重置进度、收菜或提交练习成绩。

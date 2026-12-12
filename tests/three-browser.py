@@ -1,0 +1,62 @@
+"""Smoke-test the built Three.js scene, a real WebGL context loss and a new entry."""
+from browser_support import check_frame, check_dialog, check_targets, chromium, ready, saved, session
+
+
+with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader") as browser:
+    with session(browser, "three", 1024, 768, strict_console=True) as (page, click):
+        page.set_default_timeout(45000)
+        ready(page, "three")
+        assert page.locator("#gardenCanvas").evaluate("c => Boolean(c.getContext('webgl2'))")
+        check_frame(page, "three-desktop")
+        click("#practiceBtn")
+        check_dialog(page, "#practiceDialog")
+        assert page.locator(".practice-equation").get_attribute("aria-label") == "3 + 4 = ?"
+        click('.practice-choice:text-is("7")')
+        assert page.locator(".practice-equation").get_attribute("aria-label") == "3 + 4 = 7"
+        click("#closePractice")
+
+        click("#growBtn")
+        click('[data-tool="water"]')
+        dry = [p["index"] for p in saved(page)["plots"] if p["crop"] and not p["watered"]]
+        check_targets(page, dry)
+        first, second = dry[:2]
+        click(f'button[data-plot="{first}"]')
+        before = saved(page)
+        assert before["plots"][first]["watered"]
+
+        # Force the same browser event a real lost context would produce.
+        page.locator("#gardenCanvas").evaluate(
+            "c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
+        ready(page, "canvas")
+        check_frame(page, "three-recovery")
+        assert saved(page) == before
+        click(f'button[data-plot="{second}"]')
+        after = saved(page)
+        assert after["plots"][second]["watered"] and after["plots"][first]["watered"]
+
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.reload(timeout=45000)
+        ready(page, "three")
+        assert saved(page) == after
+        check_targets(page, dry)
+        check_frame(page, "three-mobile")
+
+        # Drag on the grass. Once the view has rotated and zoomed, interact with
+        # a reprojected bed rather than its previous position.
+        page.mouse.move(125, 195)
+        page.mouse.down()
+        page.mouse.move(210, 195, steps=4)
+        page.mouse.up()
+        page.mouse.wheel(0, -85)
+        page.wait_for_function("""() => {
+            const {angle,zoom}=JSON.parse(localStorage.getItem('eric-secret-garden-r2')).camera;
+            return Math.abs(angle)>.5 && zoom>1;
+        }""")
+        ready(page, "three")
+        click(f'button[data-plot="{dry[2]}"]')
+        assert saved(page)["plots"][dry[2]]["watered"]
+        click("#viewBtn")
+        click("#growBtn")
+        assert [p["index"] for p in saved(page)["plots"] if p["watered"]] == [0, 1, 2, 3]
+        click("#growBtn")
+        assert [p["index"] for p in saved(page)["plots"] if p["watered"]] == list(range(8))

@@ -1,49 +1,9 @@
-# Active work packets
+# 进行中的工作
 
-This directory is the **hot construction surface**, not a backlog or archive.
+这里仅放已启动的开发或修复记录。每项工作用一份 `YYYY-MM-DD-简短名称.md`，写明下列信息即可。
 
-Create a packet only after the user explicitly activates implementation or repair. Planning and discussion alone do not create an active packet. A packet may remain here while work is executing or under immediate review; remove it after merge, cancellation, or replacement.
+- 开始时的 `main` 提交、目标和可观察的验收条件。
+- 涉及的玩法、画面和文件，明确本轮不改的部分。
+- 当前进展、下一步、阻碍和已有的验证结果。
 
-There is no global one-task limit. Independent packets may coexist, but each must be independently testable and must not silently borrow acceptance criteria from another packet.
-
-Use `YYYY-MM-DD-<short-slug>.md` and keep it brief:
-
-```md
-# <Worklet title>
-
-Status: executing | review
-Base main SHA: <sha>
-
-## Objective
-<One sentence describing the product result.>
-
-## Acceptance
-- A1 — <observable result>
-- A2 — <observable result>
-
-## Non-goals
-- <nearby thing this work must not change>
-
-## Scene carrier and affected owners
-- Carrier: central beds | vegetation edge | fence/path | sky/weather | pollinator corner | water corner
-- Paths: <small exact list>
-- Architecture boundary touched: no | <name the boundary>
-
-## Current state
-- Completed: <acceptance IDs or none>
-- Current step: <one concrete step>
-- Next action: <one concrete action>
-- Blocker: <none or smallest conflict>
-
-## Evidence
-- <test, screenshot, measurement, or PR pointer>
-```
-
-Operating rules:
-
-- One packet has one primary worklet and at most two directly dependent worklets.
-- Keep the objective and acceptance stable; record a material adaptation instead of silently rewriting them.
-- Re-read the objective, acceptance, current step, and diff before a long test and before review.
-- Similar files, similar visuals, or an old PR are not enough to fuse work.
-- Fresh `main` and the user's latest instruction outrank a stale packet.
-- Git/PR history is the normal cold record. Do not keep completed packets here “just in case.”
+每份记录围绕一项任务，最多带两项直接依赖。独立工作可以并行。合并、取消或替换后移出本目录。历史情况由对应提交和 PR 保留。

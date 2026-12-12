@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { blankState, plant, actOnPlot, MAX_STAGE, basketOrder } from "../src/game/model";
+import { CROPS, blankState, plant, actOnPlot, MAX_STAGE, basketOrder } from "../src/game/model";
 import { gardenQuestion, harvestEquation } from "../src/ui/arithmetic-learning";
 import { equationText } from "../src/ui/arithmetic-art";
 
@@ -43,7 +43,7 @@ describe("question / action / visible mathematics use the same quantities", () =
     expect(gardenQuestion(state).source).toBe("target");
   });
 
-  test("runtime and originals match the recorded art provenance", async () => {
+  test("archived arithmetic art still matches its recorded provenance", async () => {
     const root = new URL("../src/ui/art/arithmetic-r1/", import.meta.url);
     const provenance = JSON.parse(readFileSync(new URL("provenance.json", root), "utf8")) as {
       sourceSha256: Record<string, string>; runtimeSha256: string;
@@ -58,15 +58,20 @@ describe("question / action / visible mathematics use the same quantities", () =
     expect(await sha256("runtime.svg")).toBe(provenance.runtimeSha256);
   });
 
-  test("shipped division glyph has one bar and two dots; originals are preserved", () => {
-    const sprite = readFileSync(new URL("../src/ui/art/arithmetic-r1/runtime.svg", import.meta.url), "utf8");
-    const divide = sprite.match(/<symbol id="op-divide"[\s\S]*?<\/symbol>/)?.[0] ?? "";
-    expect(divide).toContain('d="M42 73h66"');
-    expect(divide.match(/<circle/g)).toHaveLength(2);
-    expect(divide).toContain('cy="44"'); expect(divide).toContain('cy="102"');
-    expect(divide).not.toContain("M40 61h70M40 86h70");
-    const source = readFileSync(new URL("../src/ui/art/arithmetic-r1/source/arithmetic_operator_tokens.svg", import.meta.url), "utf8");
-    expect(source).toContain("M40 61h70M40 86h70");
+  test("the inline toy sprite resolves its local symbols and distinguishes ÷ from =", () => {
+    const sprite = readFileSync(new URL("../src/ui/arithmetic-toys.svg", import.meta.url), "utf8");
+    const ids = [...sprite.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const [, ref] of sprite.matchAll(/(?:href="|url\()#([\w-]+)/g)) expect(ids).toContain(ref);
+    for (const crop of Object.keys(CROPS)) expect(ids).toContain(`toy-crop-${crop}`);
+    const divide = sprite.match(/<symbol id="toy-op-divide"[\s\S]*?<\/symbol>/)?.[0] ?? "";
+    const equals = sprite.match(/<symbol id="toy-op-equals"[\s\S]*?<\/symbol>/)?.[0] ?? "";
+    expect(divide.match(/href="#toy-bar"/g)).toHaveLength(1);
+    expect(equals.match(/href="#toy-bar"/g)).toHaveLength(2);
+    const dots = [...divide.matchAll(/<circle[^>]*cy="([\d.]+)"/g)].map(m => Number(m[1]));
+    expect(dots).toHaveLength(2);
+    expect(Math.min(...dots)).toBeLessThan(50);
+    expect(Math.max(...dots)).toBeGreaterThan(50);
     expect(sprite).not.toMatch(/<script|<foreignObject|https?:\/\/(?!www.w3.org)/);
   });
 });

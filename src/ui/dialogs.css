@@ -1,0 +1,158 @@
+/* A raised soft rim and a shared button profile for all three workspaces. */
+.toy-dialog {
+  --ink: #234b46;
+  --toffee: #714428;
+  --mint: #e3f8e5;
+  --paper: #fff9e9;
+  --pad: clamp(10px, 2.2vw, 22px);
+  --shell-h: calc(100dvh - 34px);
+  margin: auto;
+  padding: 0;
+  width: min(720px, 100vw - 20px);
+  max-width: none;
+  max-height: calc(var(--shell-h) + 10px);
+  border: 5px solid #fffef9;
+  border-radius: 34px;
+  color: var(--ink);
+  background: linear-gradient(165deg, #fffef6, #fff7e0);
+  box-shadow: 0 5px 0 #e9c88f, 0 13px 24px #53390f30, 0 25px 80px #204f4a44;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.toy-dialog::backdrop { background: #1645376e; backdrop-filter: blur(6px); }
+.toy-dialog[open] { animation: toy-in .25s cubic-bezier(.2, .8, .3, 1.2); }
+@keyframes toy-in { from { opacity: .4; transform: translateY(12px) scale(.97); } }
+.toy-dialog .dialog-shell {
+  position: relative;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  max-height: var(--shell-h);
+  overscroll-behavior: contain;
+  scroll-padding: 12px;
+  padding: calc(var(--pad) * .75) var(--pad) var(--pad);
+}
+.toy-dialog :where(p, h2, h3, h4) { margin: 0; }
+.toy-dialog :where(.dialog-head, .practice-head, h2) { display: flex; gap: 10px; align-items: center; }
+.toy-dialog :where(.dialog-head,.practice-head) { margin-bottom: 14px; }
+.toy-dialog h2 { flex: 1; color: var(--toffee); font-size: clamp(23px, 3.5vw, 30px); line-height: 1.3; }
+.toy-dialog img { display: block; width: 1.45em; height: 1.45em; object-fit: contain; pointer-events: none; }
+.toy-dialog button {
+  --face: #fffef8;
+  --edge: #e7c790;
+  --key-text: var(--toffee);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3em;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1.5px solid color-mix(in srgb, var(--edge), white 30%);
+  border-radius: 18px;
+  background: linear-gradient(#ffffff4d, #fff0 68%), var(--face);
+  box-shadow: inset 0 3px 0 #ffffff73, inset 0 -4px 5px #a1611410, 0 4px 0 var(--edge), 0 6px 8px #5f411914;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 850;
+  line-height: 1.15;
+  color: var(--key-text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .1s, box-shadow .1s, filter .14s;
+}
+.toy-dialog button[hidden] { display: none; }
+.toy-dialog button:disabled { opacity: .6; cursor: default; box-shadow: none; }
+.toy-dialog button:focus-visible { outline: 3px solid #206cb2; outline-offset: 2px; }
+.toy-dialog [tabindex="-1"]:focus { outline: none; }
+@media (hover: hover) {
+  .toy-dialog button:enabled:hover { transform: translateY(-1px); filter: saturate(1.18) brightness(1.02); }
+}
+.toy-dialog button:enabled:active { transform: translateY(3px); box-shadow: inset 0 2px 4px #59310d22, 0 1px var(--edge); }
+.toy-dialog :is(.icon-btn, .arithmetic-close, #closePractice) {
+  --face: #ffebe0;
+  --edge: #f4ae84;
+  --key-text: #a34925;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0 0 3px;
+  border-radius: 50%;
+  font: bold 30px/1 ui-rounded, sans-serif;
+}
+.toy-dialog :is(.practice-primary, .practice-link, .sharing-action[data-share-action="put"], .sharing-start) {
+  --face: #14b499;
+  --edge: #138575;
+  --key-text: #fff;
+  background: linear-gradient(#1bb698, #07977e);
+  text-shadow: 0 2px 1px #08684c8c;
+  border-color: #12a589;
+}
+.toy-dialog .practice-link, .toy-dialog #questionBtn, .toy-dialog #nextLevelBtn {
+  width: 100%;
+  font-size: 20px;
+  min-height: 52px;
+  margin-top: 14px;
+}
+.toy-dialog :is(#nextLevelBtn, .practice-next) {
+  --face: #ffad26;
+  --edge: #e57823;
+  --key-text: #633214;
+  background: linear-gradient(#ffcf44, #ffab2a);
+  text-shadow: 0 1px 0 #ffe395;
+  border-color: #ffb72b;
+}
+.toy-dialog .stats-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 16px; }
+.stats-summary > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 84px;
+  color: #0a6a60;
+  font-size: 16px;
+  background: linear-gradient(#e0f9ef, #c5f2dd);
+  box-shadow: inset 0 -4px #00000008;
+  border-radius: 22px;
+}
+.stats-summary > :nth-child(2) { background: linear-gradient(#def7ff, #bce9fb); color: #285977; }
+.stats-summary > :last-child { background: linear-gradient(#ffefaf, #ffdf75); color: #844719; }
+.stats-summary :is(b, strong) { font-size: 33px; line-height: 1.1; }
+.toy-dialog .table-wrap { border-radius: 20px; overflow: hidden; border: 2px solid #eee2c6; }
+.toy-dialog table { width: 100%; text-align: center; border-collapse: collapse; background: #fff; font-weight: 750; font-size: 19px; }
+.toy-dialog th { font-size: 16px; color: var(--toffee); background: #fff1ce; }
+.toy-dialog :is(td, th) { padding: 6px 4px; height: 44px; }
+.toy-dialog td:first-child { text-align: left; padding-left: 4%; font-size: 16px; }
+.toy-dialog tbody tr:nth-child(even) { background: #fffbef; }
+.toy-dialog tfoot { background: var(--mint); color: #0a6a60; }
+.toy-dialog tfoot td:first-child { text-align: center; padding-left: 4px; }
+.toy-dialog td .arithmetic-art { height: 32px; width: 32px; margin-right: 6px; }
+body:has(.toy-dialog[open]) .toast { visibility: hidden; }
+
+@media (max-width: 540px), (max-height: 690px) {
+  .toy-dialog { --pad: 10px; width: min(700px, 100vw - 12px); border-radius: 24px; border-width: 3px; --shell-h: calc(100dvh - 24px); }
+  .toy-dialog :where(.dialog-head,.practice-head) { margin-bottom: 10px; gap: 7px; }
+  .toy-dialog h2 { gap: 5px; font-size: 21px; }
+  .toy-dialog .stats-summary { margin-bottom: 10px; gap: 6px; }
+  .stats-summary > * { font-size: 14px; min-height: 65px; gap: 2px; border-radius: 14px; }
+  .stats-summary :is(b, strong) { font-size: 26px; }
+  .toy-dialog :is(th,td:first-child) { font-size: 14px; }
+  .toy-dialog td { font-size: 17px; }
+  .toy-dialog :is(td, th) { padding: 2px; height: 37px; }
+  .toy-dialog td:first-child { padding-left: 2%; }
+  .toy-dialog td .arithmetic-art { width: 26px; height: 26px; margin-right: 3px; }
+  .toy-dialog .practice-link, .toy-dialog #questionBtn, .toy-dialog #nextLevelBtn { font-size: 17px; min-height: 46px; margin-top: 11px; }
+}
+@media (max-width: 360px), (max-height: 600px) {
+  .toy-dialog h2 { font-size: 19px; }
+  .toy-dialog :is(td,th) { height: 32px; }
+  .stats-summary > * { min-height: 54px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toy-dialog[open], .toy-dialog *, .toy-dialog button:enabled:is(:hover, :active) { animation: none; transition: none; transform: none; }
+}

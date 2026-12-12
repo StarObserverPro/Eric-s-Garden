@@ -34,7 +34,7 @@ export interface Level {
 export const LEVELS: readonly Level[] = [
   {
     title: "先把今天的种子播下去",
-    hint: "按下面的“播种 / 长大”，菜地会自动播下这一关需要的种子。",
+    hint: "按下面的“播种”，菜地会自动播下这一关需要的种子。",
     weather: "☀️ 晴朗",
     targets: { carrot: 3, tomato: 4, corn: 1, pumpkin: 2 },
     question: {
@@ -45,7 +45,7 @@ export const LEVELS: readonly Level[] = [
   },
   {
     title: "照顾好第二篮蔬菜",
-    hint: "叶子小的时候先浇水；看到小虫提示，再用喷药保护它。",
+    hint: "叶子小的时候先浇水；看到小虫提示，再用赶虫保护它。",
     weather: "🌤️ 晴间多云",
     targets: { carrot: 2, tomato: 3, corn: 3, pumpkin: 2 },
     question: {
@@ -342,7 +342,7 @@ export function actOnPlot(state: GameState, plotIndex: number): ActionResult {
 
 export function grow(state: GameState): ActionResult {
   if (basketOrder(state).complete) return { finished: true };
-  if (state.completed) return { toast: "秘密菜园 R2 已经全部通关啦！" };
+  if (state.completed) return { toast: "秘密菜园 已经全部通关啦！" };
   if (!state.planted) return plant(state);
 
   const living = state.plots.filter((plot) => plot.crop && !plot.harvested && plot.stage < MAX_STAGE);
