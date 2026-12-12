@@ -1,4 +1,4 @@
-import { countCare, countOrder, countSharing, normalizeSharing, sharingBasketCount, type SharingState } from "./arithmetic";
+import { countCare, countOrder, countSharing, initialPlacements, normalizeSharing, sharingBasketCount, type SharingState } from "./arithmetic";
 
 export const SAVE_KEY = "eric-secret-garden-r2";
 export const MAX_STAGE = 4;
@@ -11,6 +11,12 @@ export const CROPS = {
   pumpkin: ["南瓜", "🎃"],
   lettuce: ["生菜", "🥬"],
   strawberry: ["草莓", "🍓"],
+  eggplant: ["茄子", "🍆"],
+  radish: ["樱桃萝卜", "🌱"],
+  pepper: ["甜椒", "🫑"],
+  cucumber: ["黄瓜", "🥒"],
+  broccoli: ["西兰花", "🥦"],
+  onion: ["洋葱", "🧅"],
 } as const;
 
 export type CropId = keyof typeof CROPS;
@@ -27,7 +33,7 @@ export interface Level {
 export const LEVELS: readonly Level[] = [
   {
     title: "数数菜园里的蔬菜",
-    hint: `每答对一题得一颗星，答对 ${LEVEL_GOAL} 题就能去下一关。`,
+    hint: `先播种。收齐后也要答题，集满 ${LEVEL_GOAL} 颗星就能过关。`,
     weather: "☀️ 晴朗",
     targets: { carrot: 3, tomato: 4, corn: 1, pumpkin: 2 },
   },
@@ -51,11 +57,44 @@ export const LEVELS: readonly Level[] = [
   },
   {
     title: "秘密菜园的草莓日",
-    hint: `最后一关有草莓！再答对 ${LEVEL_GOAL} 题就能通关。`,
+    hint: "草莓熟了，分一分，带去野餐吧。",
     weather: "🌦️ 太阳雨",
     targets: { carrot: 1, tomato: 2, corn: 2, pumpkin: 1, lettuce: 3, strawberry: 3 },
   },
+  { title: "湖边的紫茄子", hint: "给湖边的餐车送菜，先算好要装几篮。", weather: "🌤️ 晴间多云",
+    targets: { eggplant: 3, corn: 1, carrot: 2, lettuce: 2 } },
+  { title: "萝卜上小船", hint: "樱桃萝卜要坐船啦。看看每条船能装多少。", weather: "☀️ 晴朗",
+    targets: { radish: 3, eggplant: 2, tomato: 3, corn: 1 } },
+  { title: "湖畔果蔬摊", hint: "今天有甜椒。算算小摊上的菜够不够。", weather: "🌥️ 多云",
+    targets: { pepper: 4, cucumber: 2, radish: 2, tomato: 3, lettuce: 1 } },
+  { title: "码头午餐", hint: "给小船送午餐，记得给岸上的朋友留一份。", weather: "🍃 微风",
+    targets: { cucumber: 3, eggplant: 1, carrot: 2, pumpkin: 2, corn: 2 } },
+  { title: "帆船赛的点心", hint: "水手们回来啦，一起分点心吧。", weather: "🌦️ 太阳雨",
+    targets: { strawberry: 4, pepper: 2, radish: 1, cucumber: 2, tomato: 3 } },
+  { title: "山谷里的小树", hint: "新来的西兰花像小树，数一数有几棵。", weather: "☀️ 晴朗",
+    targets: { broccoli: 3, cucumber: 1, pumpkin: 2, pepper: 2 } },
+  { title: "小木屋的浓汤", hint: "多了洋葱，看看煮几锅汤才够大家喝。", weather: "🌤️ 晴间多云",
+    targets: { onion: 3, broccoli: 2, tomato: 4, carrot: 1, corn: 2 } },
+  { title: "登山队的饭盒", hint: "把菜装进饭盒，每队要带几份？", weather: "🍃 微风",
+    targets: { radish: 2, lettuce: 1, broccoli: 3, eggplant: 3 } },
+  { title: "山口的集市", hint: "帮摊主补齐菜篮，看看哪里多、哪里少。", weather: "🌥️ 多云",
+    targets: { broccoli: 1, eggplant: 2, cucumber: 3, pumpkin: 1, pepper: 3, onion: 2 } },
+  { title: "松林野餐会", hint: "给林子里的朋友分菜，多出来的也别落下。", weather: "☀️ 晴朗",
+    targets: { carrot: 2, corn: 3, strawberry: 2, onion: 2, lettuce: 1 } },
+  { title: "点亮第一盏灯", hint: "帮晚会准备彩色蔬菜，算算一桌需要多少。", weather: "🍃 微风",
+    targets: { pepper: 3, tomato: 2, eggplant: 2, cucumber: 4, radish: 1 } },
+  { title: "灯下的小餐桌", hint: "客人到齐了，算算盘子里要再添几棵。", weather: "🌥️ 多云",
+    targets: { pumpkin: 2, onion: 1, broccoli: 2, corn: 3 } },
+  { title: "花灯游园会", hint: "小小送菜员，先看清每一队要的数量。", weather: "🌤️ 晴间多云",
+    targets: { strawberry: 3, radish: 2, carrot: 1, cucumber: 3 } },
+  { title: "星光厨房", hint: "晚餐开锅了，给厨房配好今晚的菜。", weather: "🌦️ 太阳雨",
+    targets: { eggplant: 1, tomato: 3, onion: 1, pepper: 2, broccoli: 3, pumpkin: 2 } },
+  { title: "丰收大派对", hint: "最后一关，种好这片地，再帮大家分好收成吧！", weather: "☀️ 晴朗",
+    targets: { strawberry: 3, cucumber: 2, radish: 2, pepper: 1, onion: 1, broccoli: 3 } },
 ] as const;
+
+export const DISTRICTS = ["风车草地", "湖畔", "山谷", "晚霞庆典"] as const;
+export function districtName(level: number) { return DISTRICTS[Math.floor(level / 5)]!; }
 
 const WEATHER_IDS: readonly WeatherId[] = [
   "sunny",
@@ -96,6 +135,7 @@ export interface PlotState {
 export interface GameState {
   level: number;
   levelCorrect: number;
+  harvestAnswered: boolean;
   stars: number;
   tool: Tool;
   planted: boolean;
@@ -125,6 +165,7 @@ export function blankState(): GameState {
   return {
     level: 0,
     levelCorrect: 0,
+    harvestAnswered: false,
     stars: 0,
     tool: "harvest",
     planted: false,
@@ -161,6 +202,7 @@ export function loadState(storage: StorageLike, previousAnswers = 0): GameState 
       level,
       stars,
       levelCorrect: clampInteger(parsed.levelCorrect, 0, Math.min(stars, LEVEL_GOAL), 0),
+      harvestAnswered: parsed.harvestAnswered === true,
       tool: isTool(parsed.tool) ? parsed.tool : base.tool,
       round: clampInteger(parsed.round, 0, MAX_STAGE, base.round),
       plots: Array.isArray(parsed.plots) ? parsed.plots.map(normalizePlot).slice(0, 12) : [],
@@ -175,6 +217,13 @@ export function loadState(storage: StorageLike, previousAnswers = 0): GameState 
       completed: level === LEVELS.length - 1 && parsed.completed === true,
       sharing: null,
     };
+    // The previous finale led to a finished screen, even without a crop.
+    // Keep lifetime counts, preferences and the log, and start the new district.
+    if (level === 4 && parsed.completed === true && parsed.harvestAnswered === undefined) {
+      beginNextLevel(loaded);
+      return loaded;
+    }
+    if (!basketOrder(loaded).complete) loaded.harvestAnswered = false;
     loaded.sharing = normalizeSharing(parsed.sharing, basketOrder(loaded), loaded.level);
     return loaded;
   } catch {
@@ -357,6 +406,7 @@ export function grow(state: GameState): ActionResult {
 /** The question owner calls this once per newly credited answer. */
 export function awardAnswer(state: GameState): void {
   state.stars = Math.min(Number.MAX_SAFE_INTEGER, state.stars + 1);
+  if (basketOrder(state).complete) state.harvestAnswered = true;
   if (state.completed || state.levelCorrect >= LEVEL_GOAL) return;
   state.levelCorrect++;
   if (state.levelCorrect === LEVEL_GOAL) {
@@ -365,17 +415,25 @@ export function awardAnswer(state: GameState): void {
 }
 
 export function canAdvance(state: GameState): boolean {
-  return !state.completed && state.levelCorrect >= LEVEL_GOAL;
+  return !state.completed && state.levelCorrect >= LEVEL_GOAL && state.harvestAnswered && basketOrder(state).complete;
 }
 
 export function advanceLevel(state: GameState): ActionResult {
   if (state.completed) return { toast: "已经通关啦，还可以继续答题。" };
-  if (!canAdvance(state)) return { toast: `还要答对 ${LEVEL_GOAL - state.levelCorrect} 题，加油！` };
+  if (state.levelCorrect < LEVEL_GOAL) return { toast: `还要答对 ${LEVEL_GOAL - state.levelCorrect} 题，加油！` };
+  if (!basketOrder(state).complete) return { toast: "星星集齐了，收齐这篮菜再做一道题吧！" };
+  if (!state.harvestAnswered) return { toast: "用这篮菜再答对一道题吧！" };
   if (state.level >= LEVELS.length - 1) {
     state.completed = true;
     return { toast: "🌟 全部通关！", toastMs: 2200 };
   }
+  beginNextLevel(state);
+  return {};
+}
+
+function beginNextLevel(state: GameState) {
   state.level += 1;
+  state.harvestAnswered = false;
   state.levelCorrect = 0;
   state.planted = false;
   state.round = 0;
@@ -384,7 +442,6 @@ export function advanceLevel(state: GameState): ActionResult {
   state.sharing = null;
   state.tool = "harvest";
   addLog(state, "🚪", `来到第 ${state.level + 1} 关`, currentLevel(state).hint);
-  return {};
 }
 
 export function livingPlots(state: GameState): PlotState[] {
@@ -404,7 +461,7 @@ export function startSharing(state: GameState): ActionResult {
   const order = basketOrder(state);
   if (!order.complete) return { toast: "先把这一篮摘满，再来分一分。" };
   if (!sharingBasketCount(order.target, state.level)) return { toast: "这一篮先收好，下一篮再分一分。" };
-  state.sharing ??= { placements: Array<number>(order.target).fill(-1) };
+  state.sharing ??= { placements: initialPlacements(order.target, state.level) };
   return {};
 }
 
@@ -414,12 +471,15 @@ export function putInBasket(state: GameState, basket: number): ActionResult {
   const token = before.unassigned[0];
   if (token === undefined) return { toast: "都放进篮子了。需要调整时，可以拿回 1 棵。" };
   state.sharing!.placements[token] = basket;
+  return checkSharing(state, before.solved);
+}
+
+function checkSharing(state: GameState, alreadySolved: boolean): ActionResult {
   const after = sharingProgress(state);
-  if (after.equal) {
-    addLog(state, "🧺", "每篮一样多啦", `${after.tokens.length} ÷ ${after.baskets.length} = ${after.each}；${after.baskets.length} × ${after.each} = ${after.tokens.length}。`);
-    return { toast: `每篮 ${after.each} 棵，一样多啦！`, toastMs: 1800 };
+  if (!alreadySolved && after.solved) {
+    addLog(state, "🧺", "分菜成功", after.task.explanation);
+    return { toast: "分对啦！", toastMs: 1600 };
   }
-  if (after.unassigned.length === 0) return { toast: "每篮还不一样多。拿回 1 棵，再放一放吧。", toastMs: 2200 };
   return {};
 }
 
@@ -430,13 +490,13 @@ export function takeFromBasket(state: GameState, basket: number): ActionResult {
   const token = tokens?.[tokens.length - 1];
   if (token === undefined) return {};
   state.sharing!.placements[token] = -1;
-  return {};
+  return checkSharing(state, view.solved);
 }
 
 export function restartSharing(state: GameState): ActionResult {
   if (!sharingProgress(state).active) return {};
-  state.sharing!.placements.fill(-1);
-  return { toast: "菜都拿回来了，重新分一分。", toastMs: 1200 };
+  state.sharing!.placements = initialPlacements(totalTarget(state), state.level);
+  return { toast: "回到开始的摆法，再分一次吧。", toastMs: 1200 };
 }
 
 /** Only a successful sow/grow transition calls this. Reloads, blocked growth,

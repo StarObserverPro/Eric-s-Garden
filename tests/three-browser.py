@@ -60,3 +60,33 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         assert [p["index"] for p in saved(page)["plots"] if p["watered"]] == [0, 1, 2, 3]
         click("#growBtn")
         assert [p["index"] for p in saved(page)["plots"] if p["watered"]] == list(range(8))
+
+    # These isolated render fixtures only check drawing and picking. The
+    # separate end-to-end run reaches the lake by playing every previous day.
+    with session(browser, "new-scenery", 390, 844, strict_console=True) as (page, click):
+        ready(page, "three")
+        for index, district, crops in [
+            (5, "lake", ["eggplant", "corn", "carrot", "lettuce"]),
+            (13, "valley", ["broccoli", "eggplant", "cucumber", "pumpkin", "pepper", "onion"]),
+            (19, "festival", ["strawberry", "cucumber", "radish", "pepper", "onion", "broccoli"]),
+        ]:
+            page.evaluate("""data => localStorage.setItem('eric-secret-garden-r2',
+                JSON.stringify({level: data, levelCorrect: 0, stars: data * 5}))""", index)
+            page.reload(timeout=45000)
+            ready(page, "three")
+            assert page.locator("body").get_attribute("data-district") == district
+            click("#growBtn")
+            state = saved(page)
+            assert sorted({p["crop"] for p in state["plots"] if p["crop"]}) == sorted(crops)
+            state.update(round=4, tool="harvest")
+            for plot in state["plots"]:
+                if plot["crop"]:
+                    plot.update(stage=4, watered=False, pest=False)
+            page.evaluate("""state => localStorage.setItem('eric-secret-garden-r2',
+                JSON.stringify(state))""", state)
+            page.reload(timeout=45000)
+            ready(page, "three")
+            check_targets(page, [p["index"] for p in state["plots"] if p["crop"]])
+            check_frame(page, f"three-{district}")
+            click('button[data-plot="0"]')
+            assert saved(page)["harvested"][crops[0]] == 1

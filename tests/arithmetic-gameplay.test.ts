@@ -91,7 +91,7 @@ describe("P0 basket orders are real harvest projections", () => {
     expect(state.stars).toBe(0);
   });
 
-  test("gardening still works in all five levels but cannot replace solving problems", () => {
+  test("gardening still works in all twenty levels but cannot replace solving problems", () => {
     const state = blankState();
     for (let level = 0; level < LEVELS.length; level += 1) {
       plant(state);
@@ -181,7 +181,9 @@ describe("P1 equal baskets without a second inventory", () => {
     expect(tokens).toHaveLength(basketOrder(state).target);
     for (const crop of Object.keys(CROPS)) expect(tokens.filter((token) => token === crop).length).toBe(harvested[crop as keyof typeof CROPS] ?? 0);
     expect(sharingProgress(state).equal).toBe(false); // empty baskets aren't completion
-    tokens.forEach((_, index) => putInBasket(state, index % count));
+    for (let i = 0; i < count; i++) {
+      for (let j = sharingProgress(state).baskets[i]!.length; j < tokens.length / count; j++) putInBasket(state, i);
+    }
     expect(sharingProgress(state).equal).toBe(true);
     expect(sharingProgress(state).baskets.map((basket) => basket.length)).toEqual(Array(count).fill(tokens.length / count));
     expect(state.harvested).toEqual(harvested);
@@ -221,13 +223,14 @@ describe("P1 equal baskets without a second inventory", () => {
   test("partial and completed arrangements survive reload without restarting or awarding stars", () => {
     const storage = new MemoryStorage();
     let state = completedGarden(2); startSharing(state);
-    for (let index = 0; index < 5; index += 1) putInBasket(state, index % 3);
+    expect(sharingProgress(state).baskets.map(b => b.length)).toEqual([1,2,3]);
+    putInBasket(state, 0);
     saveState(storage, state);
     const before = sharingProgress(state);
     state = loadState(storage);
     startSharing(state);
     expect(sharingProgress(state)).toEqual(before);
-    for (let index = 5; index < 12; index += 1) putInBasket(state, index % 3);
+    for (const index of [0,0,1,1,2]) putInBasket(state, index);
     expect(sharingProgress(state).equal).toBe(true);
     saveState(storage, state); state = loadState(storage);
     expect(sharingProgress(state).equal).toBe(true);

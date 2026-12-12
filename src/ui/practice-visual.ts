@@ -1,6 +1,7 @@
 import { answer, type Problem } from "../game/practice";
 import type { CropId } from "../game/model";
 import { cropArt, feedbackArt } from "./arithmetic-art";
+import { hudArtImage } from "./general-hud-art";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -16,22 +17,44 @@ export function button(label: string, className: string, action: () => void): HT
   return node;
 }
 
+function counter(crop?: CropId, item?: Problem["item"]) {
+  if (item === "pest") return hudArtImage("status-pest", "arithmetic-art");
+  if (item === "water") return feedbackArt("water");
+  if (item === "leaf") {
+    const ns = "http://www.w3.org/2000/svg";
+    const leaf = document.createElementNS(ns, "svg");
+    leaf.setAttribute("class", "arithmetic-art");
+    leaf.setAttribute("viewBox", "0 0 32 32");
+    const blade = document.createElementNS(ns, "path");
+    blade.setAttribute("d", "M5 25 Q1 7 28 3 Q30 30 5 25Z");
+    blade.setAttribute("fill", "#83d04a");
+    blade.setAttribute("stroke", "#327942");
+    blade.setAttribute("stroke-width", "2");
+    const veins = document.createElementNS(ns, "path");
+    veins.setAttribute("d", "M3 28L22 10M11 21L11 15M15 17L21 17");
+    veins.setAttribute("fill", "none");
+    veins.setAttribute("stroke", "#327942");
+    veins.setAttribute("stroke-linecap", "round");
+    veins.setAttribute("stroke-width", "2");
+    leaf.append(blade, veins);
+    return leaf;
+  }
+  return crop ? cropArt(crop) : feedbackArt("seed");
+}
+
 // A packed ten has an explicit numeral. Never use a single unlabelled crop
 // to stand for a whole bunch, even on the narrowest phone.
-function tray(count: number, crop: CropId | undefined, pack: boolean): HTMLElement {
+function tray(count: number, crop: CropId | undefined, pack: boolean, item?: Problem["item"]): HTMLElement {
   const items = el("span", "count-tray");
   let singles = count;
-  if (pack && singles >= 30) {
+  if (pack && singles >= 10) {
     const tens = Math.floor(singles / 10);
-    items.append(el("b", "ten-pack", `${tens} 个十`));
+    items.classList.add("has-tens");
+    items.append(el("b", "ten-pack", tens === 1 ? "10" : `${tens} 个十`));
     singles %= 10;
   }
-  while (pack && singles >= 10) {
-    items.append(el("b", "ten-pack", "10"));
-    singles -= 10;
-  }
   for (let i = 0; i < singles; i++) {
-    items.append(crop ? cropArt(crop) : feedbackArt("seed"));
+    items.append(counter(crop, item));
   }
   if (!count) items.append(el("b", "empty-tray", "0"));
   return items;
@@ -43,12 +66,13 @@ function groups(p: Problem, filled: number): HTMLElement {
   const row = el("div", "count-groups");
   row.style.setProperty("--group-count", String(count));
   row.dataset.dense = String(count > 5 || filled > 5);
+  row.dataset.packed = String(count * filled > 20);
   for (let i = 0; i < count; i++) {
     const group = el("div", p.scene === "rows" ? "count-bed" : "count-basket");
     if (count * filled > 20) {
-      group.append(p.crop ? cropArt(p.crop) : feedbackArt("seed"), el("b", "", String(filled)));
+      group.append(counter(p.crop, p.item), el("b", "", String(filled)));
     } else if (filled) {
-      for (let k = 0; k < filled; k++) group.append(p.crop ? cropArt(p.crop) : feedbackArt("seed"));
+      for (let k = 0; k < filled; k++) group.append(counter(p.crop, p.item));
     } else group.append(el("b", "", "·"));
     row.append(group);
   }
@@ -74,7 +98,8 @@ export function picture(p: Problem, hint: boolean, solved: boolean, turns: numbe
     const filled = op === "×" ? b : solved ? answer(p) : turns;
     if (op === "÷" && !solved && !turns) {
       const supply = el("div", "count-supply");
-      supply.append(feedbackArt("basket"), el("b", "", `待分 ${a} 棵`));
+      supply.append(p.item ? counter(undefined, p.item) : feedbackArt("basket"),
+        el("b", "", `待分 ${a} ${p.item === "pest" ? "只" : "棵"}`));
       figure.append(supply);
     }
     figure.append(groups(p, filled));
@@ -104,14 +129,16 @@ export function picture(p: Problem, hint: boolean, solved: boolean, turns: numbe
     });
     figure.append(line);
   } else {
-    const pack = a > 10 || b > 10;
-    figure.append(tray(a, crop, pack), el("span", "count-sign", op), tray(b, p.scene === "other" ? undefined : second ?? crop, pack));
+    const pack = a >= 10 || b >= 10;
+    figure.append(tray(a, crop, pack, p.item), el("span", "count-sign", op),
+      tray(b, p.scene === "other" ? undefined : second ?? crop, pack, p.item));
   }
   return figure;
 }
 
 export function hintText(p: Problem): string {
   const { a, op, b } = p;
+  if (p.hint) return p.hint;
   if (p.first) return `现在只要算 ${a} ${op} ${b} 了。`;
   if (p.scene === "water") return "水滴表示浇过了。数数还没有水滴的格子。";
   if (p.scene === "compare") return "上下各一棵，配成一对。看看多出几棵。";
@@ -131,6 +158,7 @@ export function hintText(p: Problem): string {
 export function explanation(p: Problem): string {
   const { a, op, b } = p;
   const n = answer(p);
+  if (p.explanation) return p.explanation;
   if (p.first) return `第二步算对了，${a} ${op} ${b} = ${n}。`;
   if (p.source === "正在收菜") return `已经摘了 ${b} 棵，还要摘 ${n} 棵。${b} + ${n} = ${a}。`;
   if (p.scene === "water") return `浇过 ${b} 块，还剩 ${n} 块。合起来正好是 ${a} 块地。`;

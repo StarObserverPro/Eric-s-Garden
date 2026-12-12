@@ -31,9 +31,9 @@ function count(value: unknown): number {
 function isCalculation(value: unknown): value is Fact {
   if (!value || typeof value !== "object") return false;
   const { a, op, b } = value as Fact;
-  if (!operators.includes(op) || count(a) !== a || count(b) !== b || a > 100 || b > 100) return false;
+  if (!operators.includes(op) || count(a) !== a || count(b) !== b || a > 99 || b > 99) return false;
   const result = answer({ a, op, b });
-  if (!Number.isInteger(result) || result < 0 || result > 100) return false;
+  if (!Number.isInteger(result) || result < 0 || result > 99) return false;
   if (op === "×") return a >= 2 && b >= 2 && a <= 9 && b <= 9;
   if (op === "÷") return b >= 2 && b <= 9 && result >= 2 && result <= 9;
   return true;
@@ -61,7 +61,7 @@ export function loadBook(storage: StorageLike): PracticeBook {
     book.flowers = count(data.flowers);
     if (Array.isArray(data.credited)) {
       book.credited = [...new Set(data.credited.filter(key => typeof key === "string" &&
-        /^(?:table-[0-4]-(?:target|collected)|share-[0-4]|pick-[1-4]-(?:[1-9]|1[01]))$/.test(key)))];
+        /^(?:table-1?[0-9]-(?:target|collected)|share-1?[0-9]|pick-(?:[1-9]|1[0-9])-(?:[1-9]|1[01])|grow-(?:[1-9]|1[0-9])-[1-3])$/.test(key)))];
     }
     for (const op of operators) {
       const solved = count(data.tally?.[op]?.solved);

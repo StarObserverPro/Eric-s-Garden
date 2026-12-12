@@ -83,28 +83,42 @@ describe("garden game model", () => {
 });
 
 describe("math progression", () => {
-  test("each level requires five answers, without gardening or automatic advancement", () => {
+  function collectAll(state: ReturnType<typeof blankState>) {
+    plant(state);
+    setTool(state, "harvest");
+    for (const plot of state.plots) if (plot.crop) {
+      plot.stage = MAX_STAGE;
+      actOnPlot(state, plot.index);
+    }
+  }
+
+  test("all twenty levels need a full harvest and an answer after it, even with five stars upfront", () => {
     const state = blankState();
+    expect(LEVELS).toHaveLength(20);
     expect(LEVEL_GOAL).toBe(5);
     for (let level = 0; level < LEVELS.length; level++) {
+      expect(state).toMatchObject({level, levelCorrect: 0, completed: false, planted: false, harvestAnswered: false});
       for (let count = 0; count < LEVEL_GOAL; count++) {
         expect(canAdvance(state)).toBe(false);
         expect(advanceLevel(state).toast).toContain(`答对 ${LEVEL_GOAL - count} 题`);
-        expect(state).toMatchObject({ level, levelCorrect: count, completed: false, planted: false });
         awardAnswer(state);
-        expect(state.stars).toBe(level * LEVEL_GOAL + count + 1);
       }
+      expect(canAdvance(state)).toBe(false);
+      expect(advanceLevel(state).toast).toContain("收齐");
+      collectAll(state);
+      expect(state.stars).toBe(level * 6 + 5);
+      expect(canAdvance(state)).toBe(false);
+      expect(advanceLevel(state).toast).toContain("一道题");
+      awardAnswer(state);
       expect(canAdvance(state)).toBe(true);
-      expect(state).toMatchObject({ level, levelCorrect: LEVEL_GOAL, completed: false });
+      expect(state).toMatchObject({ level, levelCorrect: LEVEL_GOAL, completed: false, harvestAnswered: true });
       advanceLevel(state);
     }
-    expect(state).toMatchObject({ level: 4, levelCorrect: 5, completed: true, stars: 25, plots: [] });
+    expect(state).toMatchObject({ level: 19, levelCorrect: 5, completed: true, stars: 120 });
     expect(canAdvance(state)).toBe(false);
     advanceLevel(state);
     awardAnswer(state);
-    expect(state).toMatchObject({ level: 4, levelCorrect: 5, completed: true, stars: 26 });
-    grow(state);
-    expect(state.planted).toBe(true);
+    expect(state).toMatchObject({ level: 19, levelCorrect: 5, completed: true, stars: 121 });
   });
 
   test("earned stars survive reload and extra answers do not count toward the next level", () => {
@@ -115,6 +129,7 @@ describe("math progression", () => {
     state = loadState(store, 50);
     expect(state).toMatchObject({ stars: 4, levelCorrect: 4 });
     expect(canAdvance(state)).toBe(false);
+    collectAll(state);
     for (let i = 0; i < 3; i++) awardAnswer(state);
     saveState(store, state);
     state = loadState(store);
@@ -141,7 +156,17 @@ describe("math progression", () => {
     saveState(store, migrated);
     expect(loadState(store)).toMatchObject({ stars: 18, levelCorrect: 1 });
     store.setItem(SAVE_KEY, JSON.stringify({ level: 4, stars: 15, completed: true }));
-    expect(loadState(store, 2)).toMatchObject({ stars: 2, level: 4, completed: true });
+    expect(loadState(store, 2)).toMatchObject({ stars: 2, level: 5, completed: false, levelCorrect: 0 });
+    store.setItem(SAVE_KEY, JSON.stringify({level: 4, stars: 32, levelCorrect: 5, completed: true, totalHarvest: {tomato: 5}}));
+    expect(loadState(store, 32)).toMatchObject({ stars: 32, level: 5, completed: false, levelCorrect: 0, totalHarvest: {tomato: 5} });
+    const ready = { ...blankState(), level: 4 };
+    collectAll(ready);
+    const { harvestAnswered: _ignored, ...old } = ready;
+    store.setItem(SAVE_KEY, JSON.stringify({ ...old, levelCorrect: 5, stars: 30 }));
+    const resumed = loadState(store, 30);
+    expect(canAdvance(resumed)).toBe(false);
+    awardAnswer(resumed);
+    expect(canAdvance(resumed)).toBe(true);
   });
 
   test("bad saved counts cannot unlock a level with fewer than five stars", () => {

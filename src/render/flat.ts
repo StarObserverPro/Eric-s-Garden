@@ -2,7 +2,8 @@ import { seedling, targetStamp } from "./planting";
 import { MAX_STAGE } from "../game/model";
 import { bed } from "./view";
 import type { CropId, PlotState, WeatherId } from "../game/model";
-import type { GardenView, Viewport } from "./view";
+import type { District, GardenView, Viewport } from "./view";
+import { paintHorizon } from "./landscape";
 
 type Brush = CanvasRenderingContext2D;
 type Paint = CanvasGradient | string;
@@ -116,44 +117,166 @@ function horizonAt(v: Viewport) {
   return Math.max(v.height * .16, v.cy - v.span * .435);
 }
 
-function meadow(v: Viewport, weather: WeatherId) {
+function lake(g: Brush, width: number, y: number, u: number) {
+  g.save();
+  g.translate(0, y);
+  g.scale(u, u);
+  const w = width / u;
+  g.fillStyle = gradient(g, -20, 38, "#99d9e1", "#59bfd4", "#7fd7cf");
+  g.fillRect(0, -20, w, 57);
+  for (let i = 0; i < 46; i++) {
+    const x = ((i * .7519) % 1) * w;
+    spot(g, x, (i * 13.672 % 47) - 17, 3 + (i % 7), 1, "#ecfffeb3");
+  }
+  for (let i = 0; i <= w / 25 + 1; i++) {
+    const x = i * 25, y = 36 + Math.sin(i * 3.8) * 2;
+    spot(g, x, y, 21, 6, "#ffdc9f");
+    spot(g, x, y + 4, 25, 6, "#a2d883");
+    if (i % 4 === 1) {
+      spot(g, x + 7, 19, 13, 5, "#6aa86a");
+      for (let k = -1; k <= 1; k++) {
+        puff(g, x + 7 + k * 4, 14 + Math.abs(k) * 2, 3, 6, ["#fff5e9", "#ffb9cc", "#e56d8b"], k * .77);
+        puff(g, x - 19 + 5 * k, 29, 3, 11, mint, k * .61);
+      }
+      spot(g, x - 19, 16, 2.8, 6, "#bc7744");
+    }
+  }
+  g.restore();
+}
+
+function boat(g: Brush, x: number, y: number, u: number, t: number) {
+  g.save();
+  g.translate(x, y);
+  g.scale(u, u);
+  spot(g, 0, 3, 42, 6, "#297e9b80");
+  g.rotate(.052 * Math.sin(t * 1.51));
+  g.translate(0, Math.sin(t * 1.93) * 1.2);
+  puff(g, 0, -3, 37, 10, red);
+  pill(g, -37, -10, 74, 6, 3, "#ffedaf");
+  pill(g, -1.5, -63, 3, 56, 1.5, "#a56835");
+  pill(g, 0, -63, 15, 7, 3, "#f16c4b");
+  for (const side of [-1, 1]) {
+    g.save();
+    g.scale(side, side > 0 ? .81 : 1);
+    g.beginPath();
+    g.moveTo(3, -14);
+    g.lineTo(3, -57);
+    g.bezierCurveTo(12, -55, 27, -31, 32, -15);
+    g.quadraticCurveTo(19, -11, 3, -14);
+    g.fillStyle = side > 0 ? gradient(g, -57, -12, ...honey) : gradient(g, -57, -12, "#fff", "#fffce1", "#fbd19d");
+    g.fill();
+    g.restore();
+  }
+  g.restore();
+}
+
+function highland(g: Brush, width: number, y: number, u: number) {
+  for (let i = 0; i <= 16; i++) {
+    const x = width * i / 16;
+    const s = u * (.5 + .68 * Math.cos(i * 2.16) ** 2);
+    pill(g, x - 4 * s, y - 20 * s, 8 * s, 36 * s, 3, "#975934");
+    for (let j = 0; j < 3; j++) {
+      const w = (23 - j * 4) * s, top = y - (26 + j * 13) * s;
+      g.beginPath();
+      g.moveTo(x - w, top + s * 26);
+      g.quadraticCurveTo(x, top - s * 29, x + w, top + s * 26);
+      g.quadraticCurveTo(x, top + s * 36, x - w, top + s * 26);
+      g.fillStyle = gradient(g, top, top + 32 * s, "#9edfa7", "#47a783", "#277477");
+      g.fill();
+    }
+  }
+  g.save();
+  g.translate(width * .222, y + u * 27);
+  g.scale(u, u);
+  spot(g, 1, -2, 39, 6, "#296f425e");
+  pill(g, -30, -39, 60, 36, 6, gradient(g, -41, -3, "#d37c44", "#ffdd9a", "#dc9946"));
+  pill(g, 13, -58, 10, 23, 2, "#9b5f4e");
+  puff(g, 0, -35, 29, 18, ["#fff4ad", "#ffd481", "#eda858"]);
+  for (const side of [-1, 1]) {
+    pill(g, 19 * side - 6, -28, 12, 15, 3, gradient(g, -28, -12, "#75c9d9", "#4182a3"));
+    g.save();
+    g.translate(0, -59);
+    g.rotate(side * .64);
+    g.scale(side, 1);
+    pill(g, -5, -1, 52, 12, 5, gradient(g, -1, 11, ...red));
+    g.restore();
+  }
+  pill(g, -8, -30, 16, 27, 4, "#9a5330");
+  spot(g, 4, -17, 2, 2, "#ffde66");
+  g.restore();
+}
+
+function lanterns(g: Brush, width: number, y: number, u: number) {
+  const count = Math.max(9, Math.round(width / (u * 49)));
+  const strand = (t: number) => y + u * (15 - 41 * (2 * t - 1) ** 2);
+  g.beginPath();
+  g.moveTo(0, strand(0));
+  for (let i = 1; i <= 48; i++) g.lineTo(width * i / 48, strand(i / 48));
+  g.strokeStyle = "#994c36";
+  g.lineWidth = 2 * u;
+  g.stroke();
+  const pink: Palette = ["#ffe0cc", "#fb92ab", "#d5526e"];
+  for (let i = 0; i < count; i++) {
+    const t = (i + .5) / count, x = t * width, top = strand(t);
+    const halo = g.createRadialGradient(x, top + 12 * u, u, x, top + 12 * u, 29 * u);
+    halo.addColorStop(0, "#fff8a8d4");
+    halo.addColorStop(1, "#ffcc5500");
+    spot(g, x, top + 12 * u, u * 29, u * 29, halo);
+    pill(g, x - 5 * u, top - u, 10 * u, 8 * u, 2 * u, "#b96938");
+    spot(g, x, top + 27 * u, u * 2, u * 6, "#c46a38");
+    puff(g, x, top + 14 * u, 12 * u, 12 * u, [red, honey, pink, mint][i % 4]!);
+    pill(g, x - 12 * u, top + 12 * u, 24 * u, 5 * u, 2 * u, "#ffefaa");
+  }
+}
+
+function meadow(v: Viewport, weather: WeatherId, district: District) {
   const { width: w, height: h, cx, cy, span } = v;
   const g = layer(w, h, Math.min(1.5, v.dpr));
   const cloudy = weather === "cloudy" || weather === "partly-cloudy";
   const horizon = horizonAt(v);
   const unit = Math.min(h / 470, w / 680);
   const random = seed(613);
-  g.fillStyle = gradient(g, 0, horizon, cloudy ? "#75c4df" : "#56ccfb", "#cefbfb", "#fff8d3");
-  g.fillRect(0, 0, w, h);
   const cream: Palette = ["#ffffff", "#fffef5", "#c8e2f0"];
-  for (let i = 0; i < (cloudy ? 8 : 5); i++) {
-    const u = Math.min(unit, horizon / 53) * (.7 + random() * .8);
-    const x = w * (i + random() * .45) / (cloudy ? 8 : 5);
-    const y = horizon * (.13 + random() * .66);
-    for (let j = -1; j <= 1; j++) puff(g, x + 23 * j * u, y + Math.abs(j) * 6 * u, 24 * u, (j ? 13 : 22) * u, cream);
-  }
-  // Overlapping, rounded hill silhouettes, kept above the actionable beds.
-  for (let i = 0; i < 9; i++) {
-    const x = (i + .1) * w / 8;
-    const radius = Math.min(horizon * .65, w / 5) * (.53 + random() * .6);
-    puff(g, x, horizon * 1.1, radius * 1.49, radius, ["#cbf495", "#78c5a3", "#338e85"]);
-  }
-  g.fillStyle = gradient(g, horizon, h, "#b0dc68", "#d5ed73", "#a8da54", "#71bd50");
+  if (district === "meadow") {
+    g.fillStyle = gradient(g, 0, horizon, cloudy ? "#75c4df" : "#56ccfb", "#cefbfb", "#fff8d3");
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < (cloudy ? 8 : 5); i++) {
+      const u = Math.min(unit, horizon / 53) * (.7 + random() * .8);
+      const x = w * (i + random() * .45) / (cloudy ? 8 : 5);
+      const y = horizon * (.13 + random() * .66);
+      for (let j = -1; j <= 1; j++) puff(g, x + 23 * j * u, y + Math.abs(j) * 6 * u, 24 * u, (j ? 13 : 22) * u, cream);
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = (i + .1) * w / 8;
+      const radius = Math.min(horizon * .65, w / 5) * (.53 + random() * .6);
+      puff(g, x, horizon * 1.1, radius * 1.49, radius, ["#cbf495", "#78c5a3", "#338e85"]);
+    }
+  } else paintHorizon(g, district, w, horizon, cloudy);
+  const turf = {
+    meadow: ["#b0dc68", "#d5ed73", "#a8da54", "#71bd50"],
+    lake: ["#8ccaa2", "#c8e997", "#8fd489", "#64b68e"],
+    valley: ["#76b69b", "#b8dc9b", "#96ce89", "#579e87"],
+    festival: ["#e6a769", "#f7ce89", "#e1b879", "#bb9270"],
+  };
+  g.fillStyle = gradient(g, horizon, h, ...turf[district]);
   g.fillRect(0, horizon, w, h);
-  for (let i = 0; i < 37; i++) {
+  for (let i = 0; i < 37 && district !== "lake"; i++) {
     const x = i * w / 36;
     const radius = Math.min(unit, horizon / 85) * (19 + random() * 24);
     const y = horizon + radius * .14;
     puff(g, x, y, radius * 1.14, radius, i % 3 ? green : mint);
     for (let j = 0; j < 3; j++) spot(g, x - radius * (.5 - random()), y - radius * random() * .73, unit * 2.1, unit * 2.1, "#edffa08c");
   }
-  g.fillStyle = gradient(g, 0, horizon + 35 * unit, "#c3f9ffbb", "#e5ffe748");
+  g.fillStyle = district === "festival" ? gradient(g, 0, horizon + 35 * unit, "#ffcebd24", "#ffd38973")
+    : gradient(g, 0, horizon + 35 * unit, "#c3f9ff87", "#e5ffe748");
   g.fillRect(0, 0, w, horizon + 35 * unit);
   const fence = horizon + 9 * unit;
   const rail = (y: number) => pill(g, -5, y, w + 10, unit * 11, unit * 4, gradient(g, y, y + unit * 11, "#ffedac", "#ecac68", "#ba6b42"));
-  rail(fence);
-  rail(fence + 19 * unit);
-  for (let i = 0; i < w / (unit * 43) + 1; i++) {
+  if (district !== "lake") {
+    rail(fence);
+    rail(fence + 19 * unit);
+  }
+  for (let i = 0; district !== "lake" && i < w / (unit * 43) + 1; i++) {
     const x = (i + .32) * unit * 43;
     const y = fence - (15 + random() * 7) * unit;
     g.save();
@@ -194,6 +317,10 @@ function meadow(v: Viewport, weather: WeatherId) {
       for (const k of [-1, 0, 1]) spot(g, tx + k * 13 * u, ty - (k ? 27 : 34) * u, 4 * u, 3 * u, "#fff9d3");
     }
   }
+  const u = Math.min(h / 470, w / 500);
+  if (district === "valley") highland(g, w, horizon + 13 * u, u);
+  if (district === "festival") lanterns(g, w, horizon - 19 * u, u);
+  if (district === "lake") lake(g, w, horizon, u);
   // Tone down the cached landscape once. Keep crops and labels at full colour.
   const toned = layer(w, h, Math.min(1.5, v.dpr));
   toned.filter = "saturate(88%)";
@@ -222,6 +349,80 @@ function face(g: Brush, y: number, spread: number) {
 
 function fruit(g: Brush, crop: CropId) {
   switch (crop) {
+    case "eggplant":
+      vinyl(g, "M7-71C37-78 45-15 4-5C-33 6-48-25-20-41Q-7-46-4-61Q-4-69 7-71Z",
+        ["#dfadff", "#a05be9", "#6525ac"]);
+      puff(g, 4, -73, 5, 13, green, -.42);
+      for (const s of [-1, 0, 1]) puff(g, 8 + s * 11, -62, 7.4, 13, s ? mint : green, s * -.99);
+      spot(g, -21, -34, 7, 3, "#fff9f6cb", -.65);
+      face(g, -28, 1.02);
+      break;
+    case "radish": {
+      const path = new Path2D("M0-62C-44-64-40-22-8-12Q2-4 16-3Q7-8 8-13C42-26 44-64 0-62Z");
+      g.fillStyle = gradient(g, -34, -5, "#fff4fc", "#fffcdf", "#ebb191");
+      g.fill(path);
+      g.save();
+      g.clip(path);
+      puff(g, 0, -43, 35, 24, ["#ff9da4", "#fc345a", "#bf1750"], 0, true);
+      g.restore();
+      for (const i of [-1, 1, 0]) puff(g, i * 12, i ? -67 : -73, 9, 16, i ? green : mint, i * .89, true);
+      face(g, -37, 1);
+      break;
+    }
+    case "pepper":
+      puff(g, 4, -70, 6, 14, green, .47);
+      for (const s of [-1, 1, 0]) puff(g, s * 17.5, s ? -36 : -35, 19.2, s ? 29.5 : 33, honey, s * .128, true);
+      for (const s of [-1, 1]) puff(g, s * 7, -65, 10, 5.1, green, s * -.32);
+      face(g, -34, 1.1);
+      break;
+    case "cucumber":
+      vinyl(g, "M-8-80C9-85 26-54 23-23C21 4-15 5-15-19C-14-40-21-47-24-56Q-31-74-8-80Z",
+        ["#bbff89", "#43c36d", "#148358"]);
+      for (const s of [-1, 1]) {
+        for (const i of [0, 2]) {
+          spot(g, s * 10 + 3 - i * 5, -17 - i * 22, 1.8, 2.3, "#ddfa8e");
+          spot(g, s * 14 + 2 - i * 5, -23 - i * 22, 1.2, 1.6, "#138554");
+        }
+      }
+      puff(g, 3, -80, 14, 7.5, green, -.43, true);
+      for (let i = 0; i < 5; i++) {
+        const a = i * TAU / 5;
+        puff(g, -7 + 5 * Math.sin(a), -78 - 5 * Math.cos(a), 3.5, 4.4, honey, a);
+      }
+      spot(g, -7, -78, 3, 3, "#fffdd5");
+      spot(g, -16, -61, 2.6, 6.2, "#fffadfc7", -.12);
+      g.save();
+      g.translate(2, -42);
+      g.rotate(-.18);
+      face(g, 0, .81);
+      g.restore();
+      break;
+    case "broccoli":
+      pill(g, -12, -50, 24, 47, 10, gradient(g, -48, -3, "#399946", "#c1ed6d", "#92c83b"));
+      for (const s of [-1, 1]) {
+        puff(g, s * 17, -27, 8, 19, green, s * .79);
+        puff(g, s * 22, -47, 19, 18, mint);
+        puff(g, s * 17, -62, 18, 17, mint, 0, true);
+      }
+      puff(g, 0, -67, 21, 18, mint, 0, true);
+      puff(g, 0, -43, 27, 21, ["#c0f57c", "#62d552", "#24a24f"], 0, true);
+      face(g, -43, .95);
+      break;
+    case "onion":
+      vinyl(g, "M0-70C-3-54-36-52-36-29C-36 7 36 7 36-29C36-52 3-54 0-70Z",
+        ["#ffdeee", "#ec98c7", "#b65289"]);
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(0, -64);
+        g.bezierCurveTo(s * 7, -50, s * 42, -28, s * 11, -5);
+        g.strokeStyle = "#fff9ca6e";
+        g.lineWidth = 2.5;
+        g.stroke();
+        puff(g, s * 5.6, -72 + (s < 0 ? 5 : 0), 5.3, 14, green, s * .5, true);
+      }
+      spot(g, -14, -44, 6.1, 2.7, "#fff5eecc", -.84);
+      face(g, -29, 1.02);
+      break;
     case "tomato":
       puff(g, 0, -33, 37, 31, red, 0, true);
       for (const i of [-1, 1]) {
@@ -300,6 +501,16 @@ function fruit(g: Brush, crop: CropId) {
   }
 }
 
+// Curved silhouettes for fruit whose profile changes from base to tip.
+function vinyl(g: Brush, outline: string, colors: Palette) {
+  const tint = g.createRadialGradient(-13, -50, 1, -7, -39, 43);
+  tint.addColorStop(0, colors[0]);
+  tint.addColorStop(.6, colors[1]);
+  tint.addColorStop(1, colors[2]);
+  g.fillStyle = tint;
+  g.fill(new Path2D(outline));
+}
+
 function cropStamp(crop: CropId, stage: number) {
   if (stage === 0) return targetStamp(crop);
   const g = layer(100, 100, 2.5);
@@ -346,6 +557,7 @@ export function makeFlat(canvas: HTMLCanvasElement): GardenView {
   const soil = [plotStamp(false), plotStamp(true)];
   let field: HTMLCanvasElement | undefined;
   let sky: WeatherId | undefined;
+  let district: District | undefined;
   let v: Viewport;
   const points = Array.from({ length: 12 }, () => ({ x: 0, y: 0, size: 0 }));
   return {
@@ -356,16 +568,21 @@ export function makeFlat(canvas: HTMLCanvasElement): GardenView {
       g.setTransform(canvas.width / v.width, 0, 0, canvas.height / v.height, 0, 0);
       field = undefined;
     },
-    draw(plots: readonly PlotState[], weather: WeatherId, time: number, angle: number, zoom: number) {
-      if (!field || sky !== weather) {
+    draw(plots: readonly PlotState[], weather: WeatherId, time: number, angle: number, zoom: number, next: District) {
+      if (!field || sky !== weather || district !== next) {
         sky = weather;
-        field = meadow(v, sky);
+        district = next;
+        field = meadow(v, sky, district);
       }
       const { cx, cy, width, height, span } = v;
       g.drawImage(field, 0, 0, width, height);
       const millScale = Math.min(span / 315, height / 470);
-      mill(g, Math.max(42 * millScale, cx - .64 * span), horizonAt(v) - 3 * millScale,
+      if (district === "meadow") mill(g, Math.max(42 * millScale, cx - .64 * span), horizonAt(v) - 3 * millScale,
         millScale, .62 + time * (weather === "breezy" ? .8 : .33));
+      if (district === "lake") {
+        const u = Math.min(height / 470, width / 500);
+        boat(g, width * .238, horizonAt(v) + 14 * u, u, time);
+      }
       const c = Math.cos(angle), s = Math.sin(angle);
       const fit = Math.min(1, 4.33 / (4 * Math.abs(c) + 3 * Math.abs(s)), 3.88 / (4 * Math.abs(s) + 3 * Math.abs(c)));
       const unit = span * zoom * fit / 4.25;

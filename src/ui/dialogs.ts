@@ -23,14 +23,18 @@ export const dialogs = `
 </dialog>
 <dialog id="levelDialog" class="dialog-card celebration-dialog arithmetic-dialog toy-dialog" aria-labelledby="completeTitle">
   <form method="dialog" class="dialog-shell">
-    <button class="arithmetic-close" type="submit" value="close" aria-label="回到菜园，保留分篮进度">×</button>
-    <div class="celebration-icon"></div>
-    <h2 id="completeTitle">这一篮收好啦！</h2>
-    <p id="completeText">你完成了今天的菜园任务。</p>
-    <div id="levelReward" class="reward-row"></div>
-    <button id="harvestPractice" class="practice-link" type="button">用这篮菜练口算</button>
-    <button id="nextLevelBtn" class="primary-btn" type="button" hidden>下一关</button>
+    <div class="sharing-head">
+      <div class="celebration-icon"></div>
+      <h2 id="completeTitle">分一分</h2>
+      <div id="levelReward" class="reward-row"></div>
+      <button class="arithmetic-close" type="submit" value="close" aria-label="回到菜园，保留分篮进度">×</button>
+    </div>
     <div id="levelQuestion" class="level-question"></div>
+    <div class="sharing-foot">
+      <p id="completeText"></p>
+      <button id="harvestPractice" class="practice-link" type="button">用这篮菜练口算</button>
+      <button id="nextLevelBtn" class="primary-btn" type="button" hidden>下一关</button>
+    </div>
   </form>
 </dialog>
 <dialog id="practiceDialog" class="toy-dialog" aria-labelledby="practiceTitle">

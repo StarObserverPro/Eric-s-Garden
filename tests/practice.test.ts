@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
-  LEVELS, MAX_STAGE, actOnPlot, basketOrder, blankState, plant, putInBasket, startSharing,
+  LEVELS, MAX_STAGE, actOnPlot, basketOrder, blankState, plant, putInBasket, sharingProgress, startSharing,
 } from "../src/game/model";
+import { gardenQuestion } from "../src/ui/arithmetic-learning";
+import { hintText, explanation } from "../src/ui/practice-visual";
 import {
   answer, deal, expression, factKey, focusGroups, operators, pickingProblem, ROUND_SIZE, withChoices, type Focus, type Range, type Settings,
 } from "../src/game/practice";
@@ -27,7 +29,8 @@ describe("garden arithmetic", () => {
             const cards = deal(state, { ...opts, range, focus }, random);
             expect(cards).toHaveLength(ROUND_SIZE);
             expect(new Set(cards.map(factKey)).size).toBe(ROUND_SIZE);
-            expect(new Set(cards.map(q => q.op))).toEqual(new Set(focusGroups[focus]));
+            const starter = range === "garden" && focus === "all" && !level && !planted;
+            expect(new Set(cards.map(q => q.op))).toEqual(new Set(focusGroups[starter ? "addSub" : focus]));
             for (const q of cards) {
               const result = answer(q);
               expect(q.prompt).toMatch(/^[A-Za-z].*\?$/);
@@ -35,14 +38,21 @@ describe("garden arithmetic", () => {
               const numbers = q.prompt.match(/\d+/g)!.map(Number);
               const expected = q.first ? [q.first.a, q.first.b, q.op === "÷" || q.op === "×" ? q.b : q.a] : [q.a, q.b];
               expect(numbers.sort()).toEqual(expected.sort());
-              const max = range === "garden" ? basketOrder(state).target : range;
+              const gardenMax = level < 5 ? basketOrder(state).target : level < 10 ? 20 : level < 15 ? 50 : 99;
+              const max = range === "garden" ? gardenMax : Math.min(range, 99);
               expect(q.a <= max && q.b <= max && result <= max).toBe(true);
               expect(result >= 0 && Number.isInteger(result)).toBe(true);
               expect(q.choices).toContain(result);
               expect(new Set(q.choices).size).toBe(4);
-              expect(q.choices.every(x => Number.isSafeInteger(x) && x >= 0 && x <= 100)).toBe(true);
-              if (q.op === "÷") expect(q.a % q.b).toBe(0);
-              if (q.op === "×") expect(result).toBe(q.a * q.b);
+              expect(q.choices.every(x => Number.isSafeInteger(x) && x >= 0 && x <= max)).toBe(true);
+              for (const step of q.first ? [q, q.first] : [q]) {
+                if (step.op === "÷") {
+                  expect(step.a % step.b).toBe(0);
+                  expect(step.b <= 9 && answer(step) <= 9).toBe(true);
+                }
+                if (step.op === "×") expect(step.a <= 9 && step.b <= 9).toBe(true);
+                expect(answer(step) <= max).toBe(true);
+              }
             }
           }
         }
@@ -81,8 +91,9 @@ describe("garden arithmetic", () => {
     const before = JSON.stringify(state);
     const p = deal(state, opts, rng(1))[0]!;
     expect(p.op).toBe("÷");
-    expect(p.a).toBe(level < 2 ? 10 : 12);
-    expect(p.b).toBe([2, 2, 3, 4, 3][level]);
+    expect(p.a).toBe(basketOrder(state).collected);
+    expect(p.b).toBe(sharingProgress(state).baskets.length);
+    expect(answer(p)).toBe(sharingProgress(state).each);
     for (const op of operators) expect(deal(state, { ...opts, focus: op })).toHaveLength(5);
     expect(JSON.stringify(state)).toBe(before);
   });
@@ -109,16 +120,16 @@ describe("garden arithmetic", () => {
     }
   });
 
-  test("zero and 100 have four distinct legal options", () => {
+  test("zero and 99 have four distinct legal options", () => {
     for (const op of ["+", "−"] as const) {
-      const q = withChoices({ a: 50, op, b: 50, source: "", prompt: "" }, rng(3));
-      expect(q.choices).toContain(op === "+" ? 100 : 0);
+      const q = withChoices({ a: 50, op, b: op === "+" ? 49 : 50, source: "", prompt: "" }, rng(3));
+      expect(q.choices).toContain(op === "+" ? 99 : 0);
       expect(new Set(q.choices).size).toBe(4);
-      expect(q.choices.every(x => x >= 0 && x <= 100)).toBe(true);
+      expect(q.choices.every(x => x >= 0 && x <= 99)).toBe(true);
     }
   });
 
-  test.each([1, 2, 3, 4])("level %i picking stories follow each real harvest", level => {
+  test.each(LEVELS.map((_, i) => i).slice(1))("level %i picking stories follow each real harvest", level => {
     const state = { ...blankState(), level };
     expect(pickingProblem(state)).toBeUndefined();
     plant(state);
@@ -138,6 +149,50 @@ describe("garden arithmetic", () => {
         expect(answer(story!)).toBe(order.remaining);
       }
     }
+  });
+
+  test("the introductory hand uses small sums and differences, then mixed practice opens up", () => {
+    const state = blankState();
+    const starter = deal(state, opts, rng(2));
+    expect(starter[0]).toMatchObject({ a: 3, op: "+", b: 4 });
+    expect(starter.every(q => answer(q) <= 10 && (q.op === "+" || q.op === "−"))).toBe(true);
+    expect(new Set(deal(state, opts, rng(2), true).map(q => q.op))).toEqual(new Set(operators));
+  });
+
+  test("table questions use real counts and rotate the operation after harvest", () => {
+    const random = rng(32);
+    const places = new Set<number>(), seen = new Set<string | number>();
+    for (let level = 0; level < LEVELS.length; level++) {
+      const state = { ...blankState(), level };
+      const plan = gardenQuestion(state, random);
+      state.harvested = { ...LEVELS[level]!.targets };
+      const actual = gardenQuestion(state, random);
+      if (level >= 5) expect(actual.prompt).not.toBe(plan.prompt);
+      for (const q of [plan, actual]) {
+        places.add(q.choices.findIndex(c => q.correct.includes(c.value)));
+        expect(q.choices).toHaveLength(3);
+        expect(q.choices.filter(c => q.correct.includes(c.value))).toHaveLength(1);
+        expect(q.prompt).toMatch(/^[A-Za-z].*\?$/);
+        expect(q.references.length).toBeGreaterThan(0);
+        for (const ref of q.references) expect(ref.count).toBe(state.harvested[ref.crop]);
+        if (level < 5) continue;
+        const [a, op, b, equal, value] = q.equation;
+        expect(equal).toBe("=");
+        seen.add(op!);
+        const result = answer({ a: Number(a), op: op as typeof operators[number], b: Number(b) });
+        expect(Number.isInteger(result) && result >= 0 && result <= 99).toBe(true);
+        expect(value).toBe(result);
+        expect(q.correct).toEqual([String(result)]);
+      }
+    }
+    expect(seen).toEqual(new Set(operators));
+    expect(places).toEqual(new Set([0, 1, 2]));
+  });
+
+  test("custom activity hints and explanations take precedence over generic crop units", () => {
+    const q = { ...deal(blankState(), opts)[0]!, hint: "先数数水壶。", explanation: "还要两壶水。" };
+    expect(hintText(q)).toBe(q.hint);
+    expect(explanation(q)).toBe(q.explanation);
   });
 
   test("choices vary in position across seeds", () => {

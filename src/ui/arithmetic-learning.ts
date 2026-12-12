@@ -1,5 +1,6 @@
 import { cropLabels } from "../game/english";
-import { basketOrder, CROPS, type CropId, type GameState } from "../game/model";
+import { basketOrder, CROPS, sharingProgress, type CropId, type GameState } from "../game/model";
+import { shuffle } from "../game/practice";
 import type { MathPart } from "./arithmetic-art";
 
 export interface ReferenceCount { crop: CropId; count: number }
@@ -17,16 +18,23 @@ export interface LearningQuestion {
 
 /** Freeze ONE explicitly named column for the whole question. Never ask about
  * future targets while presenting zero harvested counts as the reference. */
-export function gardenQuestion(state: GameState): LearningQuestion {
+export function gardenQuestion(state: GameState, random = Math.random): LearningQuestion {
+  const question = tableQuestion(state, random);
+  return { ...question, choices: shuffle(question.choices, random) };
+}
+
+function tableQuestion(state: GameState, random: () => number): LearningQuestion {
   const order = basketOrder(state);
   const source: LearningQuestion["source"] = order.complete ? "collected" : "target";
   const counts = order.lines.map(line => ({ crop: line.crop, count: source === "collected" ? line.collected : line.target }));
   const get = (crop: CropId): number => counts.find(line => line.crop === crop)?.count ?? 0;
   const chooseCrops = (crops: CropId[]): LearningChoice[] => crops.map(crop => ({ value: crop, label: cropLabels[crop], crop }));
   const reference = (crops: CropId[]) => counts.filter(line => crops.includes(line.crop));
-  const numericChoices = (answer: number): LearningChoice[] =>
-    [...new Set([Math.max(0, answer - 1), answer, answer + 1, answer + 2])].slice(0, 3)
+  const numericChoices = (answer: number): LearningChoice[] => {
+    const nearby = [1, -1, 2, -2, 3, -3].map(d => answer + d).filter(n => n >= 0 && n <= 99);
+    return [answer, ...shuffle(nearby, random).slice(0, 2)]
       .map(count => ({ value: String(count), label: String(count), count }));
+  };
   const base = { source, sourceLabel: source === "collected" ? "看这一篮收获 · 单位：棵" : "看本关目标 · 不是已摘数量" };
 
   switch (state.level) {
@@ -66,13 +74,52 @@ export function gardenQuestion(state: GameState): LearningQuestion {
         equation: [Math.max(a,b), "−", Math.min(a,b), "=", difference],
         explanation: `多的减去少的，相差 ${difference} 棵。` };
     }
-    default: {
+    case 4: {
       const a = get("strawberry"), b = get("lettuce"), sum = a+b;
       return { ...base, prompt: "How many strawberry and lettuce plants are there in all?", references: reference(["strawberry", "lettuce"]),
         choices: numericChoices(sum), correct: [String(sum)], equation: [a, "+", b, "=", sum],
         explanation: `${a} 棵草莓，加上 ${b} 棵生菜，一共 ${sum} 棵。` };
     }
   }
+
+  // Before picking, read the plan. After picking, ask a different question
+  // about the actual harvest, without relying on any totals from past levels.
+  const place = state.level < 10 ? "the lake" : state.level < 15 ? "camp" : "the fair";
+  const kind = (state.level + (order.complete ? 1 : 0)) % 4;
+  const sorted = [...counts].sort((l, r) => r.count - l.count);
+  const big = sorted[0]!, small = sorted.at(-1)!;
+  const plants = (crop: CropId) => `${crop} plants`;
+  const name = (crop: CropId) => CROPS[crop][0];
+  const result = (prompt: string, references: ReferenceCount[], a: number, op: "+" | "−" | "×" | "÷",
+      b: number, n: number, explanation: string): LearningQuestion => ({
+    ...base, prompt, references, choices: numericChoices(n), correct: [String(n)],
+    equation: [a, op, b, "=", n], explanation,
+  });
+  if (kind === 0) {
+    const first = counts[0]!, second = counts[1]!;
+    const sum = first.count + second.count;
+    return result(`We take all the ${plants(first.crop)} and ${plants(second.crop)} to ${place}. How many plants do we take?`,
+      [first, second], first.count, "+", second.count, sum,
+      `把 ${first.count} 棵${name(first.crop)}和 ${second.count} 棵${name(second.crop)}合起来，一共 ${sum} 棵。`);
+  }
+  if (kind === 1) {
+    const gap = big.count - small.count;
+    return result(`How many more ${plants(big.crop)} than ${plants(small.crop)} do we have?`,
+      [big, small], big.count, "−", small.count, gap,
+      `${name(big.crop)}有 ${big.count} 棵，${name(small.crop)}有 ${small.count} 棵。它们相差 ${gap} 棵。`);
+  }
+  if (kind === 2) {
+    const pots = 2 + state.level % 3;
+    const total = big.count * pots;
+    return result(`Each ${big.crop} plant needs ${pots} cups of water. How many cups do we need for all of them?`,
+      [big], big.count, "×", pots, total,
+      `每棵要 ${pots} 杯，${big.count} 棵${name(big.crop)}共要 ${total} 杯水。`);
+  }
+  const baskets = sharingProgress(state).baskets.length;
+  const total = counts.reduce((sum, item) => sum + item.count, 0);
+  return result(`Share all the plants in the table equally among ${baskets} teams at ${place}. How many does each team get?`,
+    counts, total, "÷", baskets, total / baskets,
+    `先把表里的棵数加起来，得到 ${total} 棵。平分给 ${baskets} 队，每队有 ${total / baskets} 棵。`);
 }
 
 /** Actual harvest, not the prefilled order total. */

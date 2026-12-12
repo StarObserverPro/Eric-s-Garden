@@ -2,7 +2,8 @@ import { targetStamp } from "./planting";
 import { MAX_STAGE, type CropId } from "../game/model";
 import { bed } from "./view";
 import * as T from "three";
-import type { GardenView, Viewport } from "./view";
+import type { District, GardenView, Viewport } from "./view";
+import { paintHorizon } from "./landscape";
 import { makeToy, setToyBlink } from "./toys";
 import { makeClay } from "./clay";
 
@@ -18,11 +19,19 @@ function makeTarget(crop: CropId) {
 }
 
 // A painted cyclorama behind the rolling edge of the physical clay model.
-function sky() {
+function sky(district: District) {
   const canvas = document.createElement("canvas");
   canvas.width = 2048;
   canvas.height = 1024;
   const ctx = canvas.getContext("2d")!;
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  if (district !== "meadow") {
+    ctx.fillStyle = district === "festival" ? "#bd8997" : district === "lake" ? "#7ecacc" : "#8bb995";
+    ctx.fillRect(0, 0, 2048, 1024);
+    paintHorizon(ctx, district, 2048, 335);
+    return texture;
+  }
   const blue = ctx.createLinearGradient(0, 0, 0, 340);
   blue.addColorStop(0, "#67c4f1");
   blue.addColorStop(0.66, "#c0eff9");
@@ -68,9 +77,26 @@ function sky() {
   }
   ctx.fillStyle = "#a4d473";
   ctx.fillRect(0, 365, 2048, 659);
-  const texture = new T.CanvasTexture(canvas);
-  texture.colorSpace = T.SRGBColorSpace;
   return texture;
+}
+
+function disposeObjects(roots: Iterable<T.Object3D>) {
+  const resources = new Set<T.Material | T.BufferGeometry | T.Texture>();
+  for (const root of roots) {
+    root.traverse((o) => {
+      if (o instanceof T.Sprite) {
+        resources.add(o.material);
+        if (o.material.map) resources.add(o.material.map);
+      } else if (o instanceof T.Mesh || o instanceof T.Line) {
+        resources.add(o.geometry);
+        for (const m of ([] as T.Material[]).concat(o.material)) {
+          resources.add(m);
+          for (const map of Object.values(m)) if (map instanceof T.Texture) resources.add(map);
+        }
+      }
+    });
+  }
+  resources.forEach((r) => r.dispose());
 }
 
 // A softbox above and a smaller bounce card give the vinyl broad reflections.
@@ -123,9 +149,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(38, 1, 0.3, 38);
-  const backdrop = sky(),
-    reflection = studio();
-  scene.background = backdrop;
+  const reflection = studio();
   scene.environment = reflection;
   scene.environmentIntensity = 0.44;
   const sun = new T.DirectionalLight(0xfff3da, 2.1);
@@ -137,17 +161,32 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
   sun.shadow.bias = -0.00035;
   sun.shadow.radius = 3.5;
   const fill = new T.HemisphereLight(0xfffaff, 0xffd4be, 1.57);
-  const clay = makeClay();
-  const grass = clay.group.getObjectByName("Pressed meadow");
-  if (grass instanceof T.Mesh) {
-    const p = grass.geometry.getAttribute("position");
-    for (let j = 0; j < p.count; j++) {
-      const edge = Math.max(0, Math.hypot(p.getX(j), p.getZ(j)) - 6.6);
-      p.setY(j, p.getY(j) - Math.min(54, edge * edge * 0.94));
-    }
-    grass.geometry.computeVertexNormals();
+  scene.add(sun, fill);
+  let district: District | undefined;
+  let clay: ReturnType<typeof makeClay> | undefined;
+  let backdrop: T.CanvasTexture | undefined;
+  function fitSky() {
+    if (!backdrop) return;
+    backdrop.repeat.x = Math.min(1, vp.width / (1.8 * vp.height));
+    backdrop.offset.x = 0.58 * (1 - backdrop.repeat.x);
   }
-  scene.add(sun, fill, clay.group);
+  // Rebuild the disposable diorama only at district boundaries. Keep the
+  // WebGL context, camera, plot transforms and cached crop meshes alive.
+  function visit(next: District) {
+    if (clay) {
+      scene.remove(clay.group);
+      disposeObjects([clay.group]);
+    }
+    backdrop?.dispose();
+    backdrop = sky(next);
+    scene.background = backdrop;
+    fitSky();
+    sun.color.setHex(next === "festival" ? 0xffdcc2 : next === "valley" ? 0xfff8eb : 0xfff3da);
+    fill.color.setHex(next === "lake" ? 0xe3faff : next === "festival" ? 0xffeaff : 0xfffaff);
+    clay = makeClay(next);
+    scene.add(clay.group);
+    district = next;
+  }
   const seedlingShade = new T.MeshBasicMaterial({
     map: stamp(false),
     color: 0x47210e,
@@ -211,16 +250,16 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
     resize(next) {
       vp = next;
       lastPose = "";
-      backdrop.repeat.x = Math.min(1, vp.width / (1.8 * vp.height));
-      backdrop.offset.x = 0.58 * (1 - backdrop.repeat.x);
+      fitSky();
       renderer.setPixelRatio(vp.dpr);
       renderer.setSize(vp.width, vp.height, false);
     },
     point(i) {
       return cells[i]!;
     },
-    draw(plots, weather, t, angle, zoom) {
+    draw(plots, weather, t, angle, zoom, next) {
       if (gl.isContextLost()) throw Error("WebGL2 context lost");
+      if (district !== next) visit(next);
       const pose = angle + "/" + zoom;
       if (lastPose !== pose) {
         project(angle, zoom);
@@ -230,7 +269,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
       sun.intensity = cloudy ? 1.35 : weather === "sunshower" ? 1.8 : 2.12;
       fill.intensity = cloudy ? 1.89 : 1.56;
       scene.backgroundIntensity = cloudy ? 0.87 : 1;
-      clay.update(t);
+      clay!.update(t);
       shower.visible = weather === "sunshower";
       if (shower.visible) {
         for (let n = 0; n < drops.count; n += 2) {
@@ -293,22 +332,9 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
       renderer.render(scene, camera);
     },
     dispose() {
-      const resources = new Set<T.Material | T.BufferGeometry | T.Texture>([backdrop, reflection]);
-      for (const root of [scene, ...stock.values()])
-        root.traverse((o) => {
-          if (o instanceof T.Sprite) {
-            resources.add(o.material);
-            if (o.material.map) resources.add(o.material.map);
-            return;
-          }
-          if (!(o instanceof T.Mesh || o instanceof T.Line)) return;
-          resources.add(o.geometry);
-          for (const m of ([] as T.Material[]).concat(o.material)) {
-            resources.add(m);
-            for (const map of Object.values(m)) if (map instanceof T.Texture) resources.add(map);
-          }
-        });
-      resources.forEach((r) => r.dispose());
+      disposeObjects([scene, ...stock.values()]);
+      backdrop?.dispose();
+      reflection.dispose();
       sun.shadow.dispose();
       renderer.dispose();
     },
