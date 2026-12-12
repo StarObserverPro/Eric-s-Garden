@@ -1,6 +1,6 @@
 import { fillPrompt } from "./prompt";
 import {
-  CROPS, LEVELS, basketOrder, sharingProgress, type GameState,
+  CROPS, basketOrder, sharingProgress, type GameState,
 } from "../game/model";
 import { cropArt, feedbackArt, equation } from "./arithmetic-art";
 import { harvestEquation } from "./arithmetic-learning";
@@ -39,8 +39,7 @@ export function renderArithmeticCompletion(
     const start = actionButton("试试平均分", "start", () => act({ kind: "start" }));
     start.prepend(feedbackArt("basket"));
     start.classList.add("sharing-start");
-    const skip = state.level + 1 < LEVELS.length ? "也可以直接去下一关。" : "也可以直接回菜园。";
-    content.append(start, node("p", "sharing-optional", skip));
+    content.append(start, node("p", "sharing-optional", "第一次分对也能得一颗星。"));
   } else {
     const section = node("section", "sharing-game");
     section.setAttribute("aria-label", "把收获平均分到篮子里");

@@ -1,5 +1,7 @@
 """Play five levels without WebGL. Only ordinary controls can change a save."""
-from browser_support import BOOK, check_frame, check_dialog, check_targets, chromium, ready, saved, session
+import operator
+
+from browser_support import BOOK, garden_snapshot, check_frame, check_dialog, check_targets, chromium, ready, saved, session
 
 EXPECTED = ["tomato", "corn", "lettuce", "2", "6"]
 EQUATIONS = ["4 > 3", "3 > 2", "1 + 1 + 1 + 1 = 4", "3 − 1 = 2", "3 + 3 = 6"]
@@ -21,7 +23,8 @@ def dismiss_reward(page, click):
 
 
 def question(page, click, level, source):
-    original = saved(page)
+    original = garden_snapshot(page)
+    stars = (saved(page) or {}).get("stars", 0)
     click("#statsBtn")
     click("#questionBtn")
     check_dialog(page, "#statsDialog")
@@ -43,7 +46,8 @@ def question(page, click, level, source):
     click(".question-return")
     assert box.is_hidden() and page.locator("#statsSummary").is_visible()
     page.keyboard.press("Escape")
-    assert saved(page) == original, "reading a table modified the garden"
+    assert garden_snapshot(page) == original, "reading a table modified the garden"
+    assert saved(page)["stars"] == stars + 1
 
 
 def controls(page):
@@ -69,6 +73,7 @@ def controls(page):
 
 def harvest(page, click, level):
     assert not page.locator("#plots button.ripe").count()
+    initial_stars = saved(page)["stars"]
     before = controls(page)
     click("#growBtn")
     after = controls(page)
@@ -118,14 +123,22 @@ def harvest(page, click, level):
             assert page.locator(".practice-equation").get_attribute("aria-label") == f"{len(indices)} − {count} = ?"
             click(f'.practice-choice:text-is("{len(indices) - count}")')
             dismiss_reward(page, click)
-            click(".practice-next")
+            if level == 1:
+                click(".practice-next")
+                assert page.locator(".practice-task").is_visible()
+                assert page.locator(".practice-task").inner_text() != sign.locator("b").text_content()
+                click("#closePractice")
+            else:
+                click(".advance-actions .practice-option")
             page.locator("#practiceDialog").wait_for(state="hidden")
-            assert saved(page) == state
+            assert saved(page)["harvested"] == state["harvested"]
+            assert saved(page)["stars"] == state["stars"] + 1
     assert state["harvested"] == TARGETS[level]
-    assert state["stars"] == (level + 1) * 3
+    assert state["stars"] == initial_stars + int(level > 0), "harvesting awarded stars"
     page.locator("#levelDialog[open]").wait_for()
     check_dialog(page, "#levelDialog")
-    assert page.locator("#nextLevelBtn").is_enabled(), "arithmetic became a level gate"
+    assert page.locator("#nextLevelBtn").is_hidden(), "basket bypassed the five problems"
+    assert page.locator("#harvestPractice").is_visible()
 
 
 def check_tokens(page, total):
@@ -156,7 +169,8 @@ def share(page, click, level):
         "els => els.map(el => el.getAttribute('aria-label'))")
     assert math == [f"{total} ÷ {baskets} = {each}", f"{baskets} × {each} = {total}"]
     after = saved(page)
-    for field in ["harvested", "totalHarvest", "stars"]:
+    assert after["stars"] == original["stars"] + 1
+    for field in ["harvested", "totalHarvest"]:
         assert after[field] == original[field]
     click(".arithmetic-close")
     click("#growBtn")
@@ -176,7 +190,9 @@ def share(page, click, level):
     dismiss_reward(page, click)
     click("#closePractice")
     page.locator("#levelDialog[open]").wait_for()
-    assert saved(page) == partial
+    assert saved(page)["sharing"] == partial["sharing"]
+    assert saved(page)["stars"] == partial["stars"] + 1
+    partial = saved(page)
     check_tokens(page, total)
     page.reload()
     ready(page, "canvas")
@@ -184,6 +200,28 @@ def share(page, click, level):
     assert saved(page) == partial
     assert page.locator('[data-focus-key="take-0"]').is_enabled()
     check_tokens(page, total)
+
+
+def earn_remaining_stars(page, click):
+    initial = saved(page)
+    if initial["levelCorrect"] < 5:
+        assert page.locator("#nextLevelBtn").is_hidden()
+        click("#harvestPractice")
+        for n in range(initial["levelCorrect"], 5):
+            if n > initial["levelCorrect"]:
+                click(".practice-next")
+            if not page.locator(".practice-equation").count():
+                click(".practice-hint")
+            left = page.locator(".practice-equation").get_attribute("aria-label").split(" = ")[0]
+            a, op, b = left.split()
+            result = {"+": operator.add, "−": operator.sub, "×": operator.mul, "÷": operator.floordiv}[op](int(a), int(b))
+            click(f'.practice-choice:text-is("{result}")')
+            dismiss_reward(page, click)
+            assert saved(page)["levelCorrect"] == n + 1
+        click("#closePractice")
+        page.locator("#levelDialog[open]").wait_for()
+    assert page.locator("#nextLevelBtn").is_visible()
+    assert saved(page)["stars"] == 5 * (initial["level"] + 1)
 
 
 with chromium("--disable-webgl") as browser:
@@ -202,12 +240,13 @@ with chromium("--disable-webgl") as browser:
                     click("#growBtn")
                 if level != 1:  # Also exercise skipping the entire optional sharing activity.
                     share(page, click, level)
+                earn_remaining_stars(page, click)
                 click("#nextLevelBtn")
                 state = saved(page)
                 if level < 4:
                     assert state["level"] == level + 1 and state["sharing"] is None
                 else:
-                    assert state["completed"] and state["stars"] == 15
+                    assert state["completed"] and state["stars"] == 25
             click("#settingsBtn")
             page.once("dialog", lambda d: d.accept())
             click("#resetBtn")

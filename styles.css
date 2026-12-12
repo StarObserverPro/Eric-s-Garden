@@ -552,7 +552,7 @@ details {
   margin: 16px auto 0;
   display: block;
 }
-@media (min-aspect-ratio: 14/10) {
+@media (min-aspect-ratio: 14/10) and (min-width: 720px) {
   header {
     justify-content: center;
   }
@@ -968,4 +968,80 @@ details {
   #settingsDialog small { display: block; margin: 5px 0 10px; }
   #journal { margin-block: 8px; font-size: 15px; }
   #journal li + li { margin-top: 8px; }
+}
+
+/* Question progress is separate from the harvest totals. */
+#practiceBtn:not(.story) {
+  background: linear-gradient(152deg,#52b8eb,#456ede 60%,#6856ce);
+  width: min(19vw, 295px);
+  box-shadow: 0 6px #394699, 0 9px 24px #26455754;
+}
+#practiceBtn:not(.story) .math-note { font-size: 1.1em; }
+#practiceBtn:not(.story) .go {
+  font-size: 1em;
+  padding-block: .45em;
+  box-shadow: 0 4px #ec8714, inset 0 3px #fff6a9, 0 0 15px #ffe95691;
+}
+#practiceBtn .go i { animation: math-arrow 2.3s ease-in-out infinite; }
+@keyframes math-arrow { 35% { transform: translateX(.10em); } }
+.sign-stars, .summary-stars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .12em;
+  margin: .48em auto .12em;
+  width: 88%;
+}
+:is(.sign-stars,.summary-stars) > span { display: block; flex: 1; max-width: 44px; aspect-ratio: 1; }
+.sign-stars .pending { opacity: .72; filter: grayscale(1) brightness(1.6); }
+.summary-stars .pending { opacity: .35; filter: grayscale(1); }
+#practiceBtn.story .sign-stars { display: none; }
+#practiceBtn:not(.story) b { margin: .3em auto .45em; }
+#gardenNext {
+  pointer-events: auto;
+  font-size: clamp(16px, 1.7vw, 29px);
+  background: linear-gradient(#fff176,#ffba21);
+  box-shadow: 0 4px #e77b19, 0 6px 16px #83522a47;
+  color: #713812;
+  padding: .25em 1.3em;
+  min-height: 44px;
+  border-radius: 24px;
+  border: 3px solid ivory;
+}
+#guide:has(#gardenNext:not([hidden])) #message { display: none; }
+@media (min-aspect-ratio: 108/100) and (max-height: 590px) {
+  #practiceBtn:not(.story) { padding: .85em .3em .5em; }
+  #practiceBtn:not(.story) .sign-stars { margin-top: .2em; }
+  #practiceBtn:not(.story) b { margin: .18em auto .28em; }
+  #gardenNext { min-height: 35px; padding: .2em .9em; }
+}
+@media (max-aspect-ratio: 108/100) {
+  #practiceBtn:not(.story) {
+    width: 100%;
+    grid-template-columns: minmax(0,1fr) auto auto;
+    grid-template-rows: auto auto;
+    row-gap: .16em;
+    column-gap: 2vw;
+    padding: min(1.9vw, 1.1vh) 2.1vw;
+    text-align: center;
+  }
+  #practiceBtn:not(.story) .math-note { font-size: min(4.45vw,2.5vh); }
+  #practiceBtn .sign-stars { margin: 0; width: min(25vw, 15vh); gap: 0; grid-row: 2; justify-self: center; }
+  #practiceBtn:not(.story) b, #practiceBtn:not(.story) .go { grid-row: 1 / span 2; margin: 0; }
+  #practiceBtn:not(.story) b { grid-column: 2; font-size: min(4.7vw,2.6vh); }
+  #practiceBtn.is-long:not(.story) b { font-size: min(3.7vw,2.2vh); }
+  #practiceBtn:not(.story) .go { grid-column: 3; padding: .5em .54em; font-size: min(4.35vw,2.45vh); }
+  #practiceBtn.story + #guide:has(#gardenNext:not([hidden])) { display: flex; }
+  #practiceBtn.story + #guide #gardenNext { min-height: 36px; }
+  #practiceBtn::before, #practiceBtn::after { height: 21%; top: -15%; }
+  #guide { padding-bottom: 0; }
+  .play-controls { gap: min(3.9vw, 2.1vh); }
+  #tools span { height: 60%; }
+  .pill:has(#stars) { padding-right: 1.25vw; }
+}
+@media (max-aspect-ratio: 108/100) and (min-aspect-ratio: 2/3) {
+  #practiceBtn:not(.story) { grid-template-columns: auto 1fr auto auto; grid-template-rows: auto; }
+  #practiceBtn:not(.story) :is(.math-note,.sign-stars,b,.go) { grid-area: auto; }
+  .play-controls { gap: 1.65vh; }
+  #practiceBtn .sign-stars { width: min(17vw,13vh); }
 }

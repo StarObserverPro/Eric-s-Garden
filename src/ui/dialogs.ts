@@ -28,16 +28,17 @@ export const dialogs = `
     <h2 id="completeTitle">这一篮收好啦！</h2>
     <p id="completeText">你完成了今天的菜园任务。</p>
     <div id="levelReward" class="reward-row"></div>
-    <div id="levelQuestion" class="level-question"></div>
     <button id="harvestPractice" class="practice-link" type="button">用这篮菜练口算</button>
-    <button id="nextLevelBtn" class="primary-btn" type="button">下一关</button>
+    <button id="nextLevelBtn" class="primary-btn" type="button" hidden>下一关</button>
+    <div id="levelQuestion" class="level-question"></div>
   </form>
 </dialog>
 <dialog id="practiceDialog" class="toy-dialog" aria-labelledby="practiceTitle">
   <div class="practice-head">
-    <h2 id="practiceTitle"><img src="${hudArtUrl('brand-sprout')}" alt="">菜园口算</h2>
+    <h2 id="practiceTitle"><img src="${hudArtUrl('brand-sprout')}" alt="">数学闯关</h2>
+    <span class="level-meter" title="答题总星数"><span data-icon="reward-star"></span><b></b></span>
     <button type="button" id="choosePractice">选题</button>
-    <button type="button" id="closePractice" aria-label="关闭口算">×</button>
+    <button type="button" id="closePractice" aria-label="退出答题">×</button>
   </div>
   <div id="practicePage"></div>
 </dialog>

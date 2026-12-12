@@ -1,12 +1,19 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  LEVEL_GOAL,
+  LEVELS,
   MAX_STAGE,
+  SAVE_KEY,
   actOnPlot,
+  advanceLevel,
+  awardAnswer,
   blankState,
+  canAdvance,
   grow,
   loadState,
   plant,
+  saveState,
   setTool,
   type StorageLike,
 } from "../src/game/model";
@@ -46,7 +53,7 @@ describe("garden game model", () => {
     expect(state.plots.map((plot) => plot.crop)).toEqual(before);
   });
 
-  test("harvesting still completes the level and awards three stars", () => {
+  test("harvesting fills the basket without awarding a star or unlocking the next level", () => {
     const state = blankState();
     plant(state);
     state.tool = "harvest";
@@ -54,7 +61,11 @@ describe("garden game model", () => {
     let finished = false;
     for (let index = 0; index < 10; index += 1) finished = Boolean(actOnPlot(state, index).finished);
     expect(finished).toBe(true);
-    expect(state.stars).toBe(3);
+    expect(state.stars).toBe(0);
+    expect(state.levelCorrect).toBe(0);
+    expect(canAdvance(state)).toBe(false);
+    expect(advanceLevel(state).toast).toContain("答对 5 题");
+    expect(state.level).toBe(0);
   });
 
   test("migrates the compact R2 log shape without changing the save key", () => {
@@ -68,5 +79,76 @@ describe("garden game model", () => {
     expect(state.level).toBe(1);
     expect(state.log[0]).toEqual({ icon: "💧", title: "旧记录", text: "仍然能读。" });
     expect(state.camera).toEqual({ angle: 0.2, zoom: 1.1 });
+  });
+});
+
+describe("math progression", () => {
+  test("each level requires five answers, without gardening or automatic advancement", () => {
+    const state = blankState();
+    expect(LEVEL_GOAL).toBe(5);
+    for (let level = 0; level < LEVELS.length; level++) {
+      for (let count = 0; count < LEVEL_GOAL; count++) {
+        expect(canAdvance(state)).toBe(false);
+        expect(advanceLevel(state).toast).toContain(`答对 ${LEVEL_GOAL - count} 题`);
+        expect(state).toMatchObject({ level, levelCorrect: count, completed: false, planted: false });
+        awardAnswer(state);
+        expect(state.stars).toBe(level * LEVEL_GOAL + count + 1);
+      }
+      expect(canAdvance(state)).toBe(true);
+      expect(state).toMatchObject({ level, levelCorrect: LEVEL_GOAL, completed: false });
+      advanceLevel(state);
+    }
+    expect(state).toMatchObject({ level: 4, levelCorrect: 5, completed: true, stars: 25, plots: [] });
+    expect(canAdvance(state)).toBe(false);
+    advanceLevel(state);
+    awardAnswer(state);
+    expect(state).toMatchObject({ level: 4, levelCorrect: 5, completed: true, stars: 26 });
+    grow(state);
+    expect(state.planted).toBe(true);
+  });
+
+  test("earned stars survive reload and extra answers do not count toward the next level", () => {
+    const store = new MemoryStorage();
+    let state = blankState();
+    for (let i = 0; i < 4; i++) awardAnswer(state);
+    saveState(store, state);
+    state = loadState(store, 50);
+    expect(state).toMatchObject({ stars: 4, levelCorrect: 4 });
+    expect(canAdvance(state)).toBe(false);
+    for (let i = 0; i < 3; i++) awardAnswer(state);
+    saveState(store, state);
+    state = loadState(store);
+    expect(state).toMatchObject({ stars: 7, levelCorrect: 5 });
+    expect(canAdvance(state)).toBe(true);
+    advanceLevel(state);
+    expect(state).toMatchObject({ level: 1, stars: 7, levelCorrect: 0 });
+    expect(canAdvance(state)).toBe(false);
+  });
+
+  test("migration keeps the old garden and credits only historical answers as stars", () => {
+    const store = new MemoryStorage();
+    const state = { ...blankState(), level: 2 };
+    plant(state);
+    state.plots[0]!.stage = MAX_STAGE;
+    actOnPlot(state, 0);
+    const { levelCorrect: _, ...legacy } = state;
+    store.setItem(SAVE_KEY, JSON.stringify({ ...legacy, stars: 6 }));
+    expect(loadState(store)).toEqual(state);
+    const migrated = loadState(store, 17);
+    expect(migrated).toEqual({ ...state, stars: 17, levelCorrect: 0 });
+    expect(canAdvance(migrated)).toBe(false);
+    awardAnswer(migrated);
+    saveState(store, migrated);
+    expect(loadState(store)).toMatchObject({ stars: 18, levelCorrect: 1 });
+    store.setItem(SAVE_KEY, JSON.stringify({ level: 4, stars: 15, completed: true }));
+    expect(loadState(store, 2)).toMatchObject({ stars: 2, level: 4, completed: true });
+  });
+
+  test("bad saved counts cannot unlock a level with fewer than five stars", () => {
+    const store = new MemoryStorage();
+    store.setItem(SAVE_KEY, JSON.stringify({ level: 1, stars: 1, levelCorrect: 100, completed: true }));
+    const loaded = loadState(store);
+    expect(loaded).toMatchObject({ level: 1, stars: 1, levelCorrect: 1, completed: false });
+    expect(canAdvance(loaded)).toBe(false);
   });
 });

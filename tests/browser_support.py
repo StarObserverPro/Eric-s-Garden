@@ -19,6 +19,14 @@ def saved(page, key=SAVE):
     return page.evaluate("key => JSON.parse(localStorage.getItem(key))", key)
 
 
+def garden_snapshot(page):
+    """Compare real plants, yields and progression separately from math credit."""
+    state = saved(page) or {}
+    return (state.get("level", 0), state.get("planted", False), state.get("round", 0),
+            state.get("plots", []), state.get("harvested", {}), state.get("totalHarvest", {}),
+            state.get("sharing"), state.get("completed", False))
+
+
 def capture(page, name):
     OUT.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=OUT / f"{name}.png", timeout=30000)

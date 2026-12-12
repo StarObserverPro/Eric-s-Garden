@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  CROPS, LEVELS, MAX_STAGE, SAVE_KEY, actOnPlot, advanceLevel, basketOrder,
+  CROPS, LEVELS, LEVEL_GOAL, MAX_STAGE, SAVE_KEY, actOnPlot, advanceLevel, awardAnswer, basketOrder, canAdvance,
   blankState, grow, loadState, plant, putInBasket, resetState, restartSharing,
   saveState, sharingProgress, startSharing, takeFromBasket, weatherIdForState,
   type GameState, type StorageLike,
@@ -59,12 +59,12 @@ describe("P0 basket orders are real harvest projections", () => {
     expect(basketOrder(state)).toMatchObject({ collected: 9, remaining: 1, complete: false });
     const result = advanceLevel(state);
     expect(state.level).toBe(0);
-    expect(result.toast).toContain("还差 1");
+    expect(result.toast).toContain("答对 5 题");
     actOnPlot(state, 3);
     expect(basketOrder(state).complete).toBe(true);
-    expect(state.stars).toBe(3);
-    actOnPlot(state, 4); // an additional crop cannot award completion again
-    expect(state.stars).toBe(3);
+    expect(state.stars).toBe(0);
+    actOnPlot(state, 4); // surplus does not earn stars either
+    expect(state.stars).toBe(0);
   });
 
   test("double harvest, reopening completion and accidental re-sowing cannot farm stars", () => {
@@ -76,7 +76,7 @@ describe("P0 basket orders are real harvest projections", () => {
       expect(grow(state).finished).toBe(true);
       plant(state);
     }
-    expect(state.stars).toBe(3);
+    expect(state.stars).toBe(0);
     expect(state.harvested).toEqual(harvest);
     expect(state.plots).toEqual(plots);
   });
@@ -91,7 +91,7 @@ describe("P0 basket orders are real harvest projections", () => {
     expect(state.stars).toBe(0);
   });
 
-  test("all five levels can finish through the same non-punitive care loop", () => {
+  test("gardening still works in all five levels but cannot replace solving problems", () => {
     const state = blankState();
     for (let level = 0; level < LEVELS.length; level += 1) {
       plant(state);
@@ -100,8 +100,14 @@ describe("P0 basket orders are real harvest projections", () => {
       state.tool = "harvest";
       state.plots.forEach((_, index) => actOnPlot(state, index));
       expect(basketOrder(state).complete).toBe(true);
-      expect(state.stars).toBe((level + 1) * 3);
-      advanceLevel(state); // no arithmetic or sharing gate
+      expect(state.stars).toBe(level * LEVEL_GOAL);
+      expect(canAdvance(state)).toBe(false);
+      advanceLevel(state);
+      expect(state.level).toBe(level);
+      expect(state.completed).toBe(false);
+      for (let i = 0; i < LEVEL_GOAL; i++) awardAnswer(state);
+      expect(state.stars).toBe((level + 1) * LEVEL_GOAL);
+      advanceLevel(state);
     }
     expect(state.completed).toBe(true);
   });
@@ -180,7 +186,7 @@ describe("P1 equal baskets without a second inventory", () => {
     expect(sharingProgress(state).baskets.map((basket) => basket.length)).toEqual(Array(count).fill(tokens.length / count));
     expect(state.harvested).toEqual(harvested);
     expect(state.totalHarvest).toEqual(lifetime);
-    expect(state.stars).toBe(3);
+    expect(state.stars).toBe(0);
   });
 
   test("uneven baskets are correctable, not silently auto-balanced or penalized", () => {
@@ -190,7 +196,7 @@ describe("P1 equal baskets without a second inventory", () => {
     expect(sharingProgress(state).baskets.map((basket) => basket.length)).toEqual([10, 0]);
     for (let index = 0; index < 5; index += 1) { takeFromBasket(state, 0); putInBasket(state, 1); }
     expect(sharingProgress(state).equal).toBe(true);
-    expect(state.stars).toBe(3);
+    expect(state.stars).toBe(0);
     expect(basketOrder(state)).toMatchObject({ collected: 10, complete: true });
   });
 
@@ -209,7 +215,7 @@ describe("P1 equal baskets without a second inventory", () => {
     restartSharing(state);
     expect(sharingProgress(state).unassigned).toHaveLength(12);
     expect(sharingProgress(state).equal).toBe(false);
-    expect(state.stars).toBe(3);
+    expect(state.stars).toBe(0);
   });
 
   test("partial and completed arrangements survive reload without restarting or awarding stars", () => {
@@ -226,7 +232,7 @@ describe("P1 equal baskets without a second inventory", () => {
     saveState(storage, state); state = loadState(storage);
     expect(sharingProgress(state).equal).toBe(true);
     expect(grow(state).finished).toBe(true);
-    expect(state.stars).toBe(3);
+    expect(state.stars).toBe(0);
   });
 
   test("legacy saves and invalid new fields normalize; next level/reset clear only the task state", () => {
@@ -241,6 +247,7 @@ describe("P1 equal baskets without a second inventory", () => {
     loaded = loadState(storage);
     expect(loaded.sharing?.placements).toEqual([0, 2, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]);
     const lifetime = structuredClone(loaded.totalHarvest);
+    for (let i = 0; i < LEVEL_GOAL; i++) awardAnswer(loaded);
     advanceLevel(loaded);
     expect(loaded.sharing).toBeNull();
     expect(loaded.harvested).toEqual({});

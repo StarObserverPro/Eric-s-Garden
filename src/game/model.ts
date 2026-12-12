@@ -2,6 +2,7 @@ import { countCare, countOrder, countSharing, normalizeSharing, sharingBasketCou
 
 export const SAVE_KEY = "eric-secret-garden-r2";
 export const MAX_STAGE = 4;
+export const LEVEL_GOAL = 5;
 
 export const CROPS = {
   carrot: ["胡萝卜", "🥕"],
@@ -25,32 +26,32 @@ export interface Level {
 
 export const LEVELS: readonly Level[] = [
   {
-    title: "先把今天的种子播下去",
-    hint: "按下面的“播种”，菜地会自动播下这一关需要的种子。",
+    title: "数数菜园里的蔬菜",
+    hint: `每答对一题得一颗星，答对 ${LEVEL_GOAL} 题就能去下一关。`,
     weather: "☀️ 晴朗",
     targets: { carrot: 3, tomato: 4, corn: 1, pumpkin: 2 },
   },
   {
-    title: "照顾好第二篮蔬菜",
-    hint: "叶子小的时候先浇水；看到小虫提示，再用赶虫保护它。",
+    title: "还要摘多少",
+    hint: "找一找题里的两个数，算算还差多少。",
     weather: "🌤️ 晴间多云",
     targets: { carrot: 2, tomato: 3, corn: 3, pumpkin: 2 },
   },
   {
     title: "新朋友：生菜来了",
-    hint: "生菜长得快，但每一轮也要记得浇水。",
+    hint: "菜园里多了生菜。读一读英文题目，看看要算什么。",
     weather: "🌥️ 多云",
     targets: { carrot: 2, tomato: 2, corn: 2, pumpkin: 2, lettuce: 4 },
   },
   {
-    title: "风吹过菜地，继续照料",
-    hint: "这一关种类更多。先看目标，再决定你要先照顾哪一块。",
+    title: "比比谁更多",
+    hint: "打开统计表，比一比番茄和南瓜的数量。",
     weather: "🍃 微风",
     targets: { carrot: 2, tomato: 3, corn: 2, pumpkin: 1, lettuce: 4 },
   },
   {
     title: "秘密菜园的草莓日",
-    hint: "最后一关会解锁草莓。把整篮菜照顾到成熟吧！",
+    hint: `最后一关有草莓！再答对 ${LEVEL_GOAL} 题就能通关。`,
     weather: "🌦️ 太阳雨",
     targets: { carrot: 1, tomato: 2, corn: 2, pumpkin: 1, lettuce: 3, strawberry: 3 },
   },
@@ -94,6 +95,7 @@ export interface PlotState {
 
 export interface GameState {
   level: number;
+  levelCorrect: number;
   stars: number;
   tool: Tool;
   planted: boolean;
@@ -122,6 +124,7 @@ export interface StorageLike {
 export function blankState(): GameState {
   return {
     level: 0,
+    levelCorrect: 0,
     stars: 0,
     tool: "harvest",
     planted: false,
@@ -133,7 +136,7 @@ export function blankState(): GameState {
       {
         icon: "👋",
         title: "欢迎回来",
-        text: "今天也来照顾秘密菜园吧。",
+        text: LEVELS[0]!.hint,
       },
     ],
     camera: { angle: -0.08, zoom: 1 },
@@ -142,15 +145,22 @@ export function blankState(): GameState {
   };
 }
 
-export function loadState(storage: StorageLike): GameState {
+export function loadState(storage: StorageLike, previousAnswers = 0): GameState {
+  const base = blankState();
+  // Before levelCorrect existed, stars were harvest bonuses. Only the notebook
+  // knows the old answer total, and it cannot attribute answers to any level.
+  base.stars = clampInteger(previousAnswers, 0, Number.MAX_SAFE_INTEGER, 0);
   try {
     const parsed = JSON.parse(storage.getItem(SAVE_KEY) ?? "{}") as Partial<GameState>;
-    const base = blankState();
+    const level = clampInteger(parsed.level, 0, LEVELS.length - 1, base.level);
+    const legacy = parsed.levelCorrect === undefined;
+    const stars = legacy ? base.stars : clampInteger(parsed.stars, 0, Number.MAX_SAFE_INTEGER, base.stars);
     const loaded: GameState = {
       ...base,
       ...parsed,
-      level: clampInteger(parsed.level, 0, LEVELS.length - 1, base.level),
-      stars: clampInteger(parsed.stars, 0, Number.MAX_SAFE_INTEGER, base.stars),
+      level,
+      stars,
+      levelCorrect: clampInteger(parsed.levelCorrect, 0, Math.min(stars, LEVEL_GOAL), 0),
       tool: isTool(parsed.tool) ? parsed.tool : base.tool,
       round: clampInteger(parsed.round, 0, MAX_STAGE, base.round),
       plots: Array.isArray(parsed.plots) ? parsed.plots.map(normalizePlot).slice(0, 12) : [],
@@ -162,13 +172,13 @@ export function loadState(storage: StorageLike): GameState {
         zoom: clamp(finite(parsed.camera?.zoom, base.camera.zoom), 0.76, 1.35),
       },
       planted: Boolean(parsed.planted),
-      completed: Boolean(parsed.completed),
+      completed: level === LEVELS.length - 1 && parsed.completed === true,
       sharing: null,
     };
     loaded.sharing = normalizeSharing(parsed.sharing, basketOrder(loaded), loaded.level);
     return loaded;
   } catch {
-    return blankState();
+    return base;
   }
 }
 
@@ -223,7 +233,7 @@ export function addLog(state: GameState, icon: string, title: string, text: stri
 }
 
 export function plant(state: GameState): ActionResult {
-  if (state.planted || state.completed) return { toast: "种子已经播好了，继续照顾这一篮吧。" };
+  if (state.planted) return { toast: "种子已经播好了，继续照顾这一篮吧。" };
   const crops: CropId[] = [];
   for (const [crop, count] of Object.entries(currentLevel(state).targets) as [CropId, number][]) {
     for (let index = 0; index < count; index += 1) crops.push(crop);
@@ -295,8 +305,7 @@ export function actOnPlot(state: GameState, plotIndex: number): ActionResult {
   addLog(state, "🧺", `摘到${CROPS[crop][0]}`, `篮里有 ${order.collected} 棵了。`);
   const finished = !wasComplete && order.complete;
   if (finished) {
-    state.stars += 3;
-    addLog(state, "⭐", `第 ${state.level + 1} 关完成`, `${order.lines.map((line) => line.collected).join(" + ")} = ${order.target}，这一篮装满啦！得到 3 颗星。`);
+    addLog(state, "🧺", "这一篮装满啦", `${order.lines.map((line) => line.collected).join(" + ")} = ${order.target}，一共摘了 ${order.target} 棵。`);
   }
   return {
     toast: order.complete ? "🧺 这一篮装满啦！" : state.level > 0 ? undefined : `${CROPS[crop][1]} 已有 ${order.collected} / ${order.target}，还差 ${order.remaining} 棵。`,
@@ -307,7 +316,6 @@ export function actOnPlot(state: GameState, plotIndex: number): ActionResult {
 
 export function grow(state: GameState): ActionResult {
   if (basketOrder(state).complete) return { finished: true };
-  if (state.completed) return { toast: "秘密菜园 已经全部通关啦！" };
   if (!state.planted) return plant(state);
 
   const living = state.plots.filter((plot) => plot.crop && !plot.harvested && plot.stage < MAX_STAGE);
@@ -346,13 +354,29 @@ export function grow(state: GameState): ActionResult {
   return applyWeatherHelp(state) ?? {};
 }
 
+/** The question owner calls this once per newly credited answer. */
+export function awardAnswer(state: GameState): void {
+  state.stars = Math.min(Number.MAX_SAFE_INTEGER, state.stars + 1);
+  if (state.completed || state.levelCorrect >= LEVEL_GOAL) return;
+  state.levelCorrect++;
+  if (state.levelCorrect === LEVEL_GOAL) {
+    addLog(state, "⭐", `第 ${state.level + 1} 关答题达标`, `答对 ${LEVEL_GOAL} 题，集齐这一关的星星啦！`);
+  }
+}
+
+export function canAdvance(state: GameState): boolean {
+  return !state.completed && state.levelCorrect >= LEVEL_GOAL;
+}
+
 export function advanceLevel(state: GameState): ActionResult {
-  if (!basketOrder(state).complete) return { toast: `这一篮还差 ${basketOrder(state).remaining} 棵，先去菜地里摘吧。` };
+  if (state.completed) return { toast: "已经通关啦，还可以继续答题。" };
+  if (!canAdvance(state)) return { toast: `还要答对 ${LEVEL_GOAL - state.levelCorrect} 题，加油！` };
   if (state.level >= LEVELS.length - 1) {
     state.completed = true;
     return { toast: "🌟 全部通关！", toastMs: 2200 };
   }
   state.level += 1;
+  state.levelCorrect = 0;
   state.planted = false;
   state.round = 0;
   state.plots = [];

@@ -21,7 +21,7 @@
         ><span class="title">的秘密菜园</span>
       </h1>
       <nav aria-label="我的菜园">
-        <span class="pill"><span data-icon="reward-star"></span><b id="stars">0</b></span>
+        <span class="pill" title="答对题目获得的总星数"><span data-icon="reward-star"></span><b id="stars">0</b></span>
         <button id="speakBtn" class="bubble" aria-label="听听看" title="听听这一关">
           <span data-icon="utility-speak"></span>
         </button>
@@ -41,9 +41,13 @@
     </section>
     <div class="play-controls">
       <button id="practiceBtn">
-        <span class="math-note">菜园口算</span><b></b><span class="go">去答题 <i>›</i></span>
+        <span class="math-note">数学闯关</span>
+        <span class="sign-stars" aria-hidden="true"></span>
+        <b></b><span class="go"><span>去答题</span> <i>›</i></span>
       </button>
-      <div id="guide"><span id="message" role="status"></span></div>
+      <div id="guide"><span id="message" role="status"></span>
+        <button id="gardenNext" hidden></button>
+      </div>
       <footer>
         <div id="tools" role="group" aria-label="照料工具">
           <button data-tool="water"><span data-icon="tool-water"></span>浇水</button>
@@ -69,6 +73,7 @@
       <form method="dialog">
         <button class="bubble" aria-label="关闭设置">×</button>
         <h2>我的菜园</h2>
+        <p>每答对 1 题得 1 颗星。每关答对 5 题就能过关，随时可以去菜园玩。</p>
         <p id="weather"></p>
         <p>拖动草地转一转，双指或滚轮拉近看。选好水壶，沿着菜苗划过去，就能一口气浇好几块地。</p>
         <label><input id="silent" type="checkbox" /> 开启音效</label>

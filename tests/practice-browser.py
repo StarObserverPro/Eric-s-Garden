@@ -6,7 +6,7 @@ the game save, and no dependence on a particular order of answer buttons.
 import ast
 import operator
 
-from browser_support import BOOK, URL, capture, check_dialog, chromium, ready, saved, session
+from browser_support import BOOK, garden_snapshot, URL, capture, check_dialog, chromium, ready, saved, session
 
 
 def calculate(node):
@@ -34,6 +34,9 @@ def check_layout(page):
     failures = page.evaluate("""() => {
       const dialog = document.querySelector('#practiceDialog');
       const bad = [];
+      const full = dialog.getBoundingClientRect();
+      if (Math.abs(full.width - innerWidth) > 2 || Math.abs(full.height - innerHeight) > 2)
+        bad.push(["not full screen", full.toJSON()]);
       for (const el of dialog.querySelectorAll('button, .practice-task, .math-equation, .practice-picture')) {
         const b = el.getBoundingClientRect(), r = dialog.getBoundingClientRect();
         if (b.left<r.left-1 || b.right>r.right+1 || b.top<r.top-1 || b.bottom>r.bottom+1 ||
@@ -49,7 +52,7 @@ with chromium() as browser:
     for width, height, touch in [(1366, 768, False), (390, 844, True), (320, 568, True)]:
         with session(browser, f"practice-{width}", width, height, touch, URL + "?canvas=1") as (page, click):
             ready(page, "canvas")
-            before = saved(page)
+            before = garden_snapshot(page)
             click("#practiceBtn")
             check_layout(page)
             capture(page, f"practice-{width}")
@@ -68,6 +71,8 @@ with chromium() as browser:
             assert problem(page) == ("3 + 4", 7)
             click('.practice-choice:text-is("7")')
             assert page.locator(".practice-equation").get_attribute("aria-label") == "3 + 4 = 7"
+            assert saved(page)["stars"] == saved(page)["levelCorrect"] == 1
+            assert not page.locator(".math-advance").count()
             assert saved(page, BOOK)["tally"]["+"] == {"solved": 1, "first": 0}
             click("#closePractice")
             page.locator("#practiceDialog").wait_for(state="hidden")
@@ -79,11 +84,13 @@ with chromium() as browser:
             assert problem(page) == ("3 + 4", 7)
             click('.practice-choice:text-is("7")')
             click(".practice-next")
+            assert saved(page)["stars"] == 2
             assert not saved(page, BOOK)["review"]
             click(".practice-summary-actions .practice-primary")
             seen = set()
             for i in range(5):
                 question, n = problem(page)
+                assert saved(page)["levelCorrect"] == min(5, 2 + i)
                 seen.add(question.split()[1])
                 check_layout(page)
                 if "÷" in question:
@@ -91,10 +98,12 @@ with chromium() as browser:
                     assert "每篮 1 棵" in page.locator(".practice-feedback").inner_text()
                 click(f'.practice-choice:text-is("{n}")')
                 assert page.locator(".practice-equation").get_attribute("aria-label") == f"{question} = {n}"
+                assert saved(page)["stars"] == 3 + i
+                assert page.locator(".math-advance").is_visible() == (i >= 2)
                 click(".practice-next")
             assert seen == set("+−×÷")
             assert page.locator(".practice-facts > div").count() == 5
-            assert saved(page) == before
+            assert garden_snapshot(page) == before
             click("#choosePractice")
             for option in ("100", "steps", "keypad"):
                 click(f'[data-value="{option}"]')
@@ -125,17 +134,33 @@ with chromium() as browser:
                 click(".practice-next")
             page.keyboard.press("Escape")
             page.locator("#practiceDialog").wait_for(state="hidden")
-            assert saved(page) == before
+            assert garden_snapshot(page) == before
             click("#statsBtn")
             click("#statsPractice")
             assert problem(page) == ("3 + 4", 7)
             click("#closePractice")
             page.locator("#statsDialog[open]").wait_for()
             check_dialog(page, "#statsDialog")
-            assert saved(page) == before
+            assert garden_snapshot(page) == before
             page.keyboard.press("Escape")
             click("#settingsBtn")
             check_dialog(page, "#settingsDialog")
             page.once("dialog", lambda dialog: dialog.accept())
             click("#resetBtn")
             assert saved(page, BOOK)["flowers"] == 0 and not saved(page, BOOK)["review"]
+            # A complete level of correct answers works without a single farming action.
+            click("#practiceBtn")
+            for i in range(5):
+                _, n = problem(page)
+                click(f'.practice-choice:text-is("{n}")')
+                assert saved(page)["levelCorrect"] == saved(page)["stars"] == i + 1
+                if i < 4:
+                    assert not page.locator(".math-advance").count()
+                    click(".practice-next")
+            assert not saved(page)["planted"] and not saved(page)["harvested"]
+            click(".math-advance")
+            assert saved(page)["level"] == 1 and saved(page)["levelCorrect"] == 0
+            assert saved(page)["stars"] == 5
+            assert page.locator("#practiceDialog[open] .practice-task").is_visible()
+            assert not page.locator(".practice-equation").count()
+            check_layout(page)
