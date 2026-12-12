@@ -2,16 +2,24 @@ import { describe, expect, test } from "vitest";
 import { type BufferGeometry, Mesh } from "three";
 import { LEVELS } from "../src/game/model";
 import { makeClay } from "../src/render/clay";
-import { districtAt } from "../src/render/view";
+import { SCENES, ROUTES, regionOf, sceneAt, stageInTier, tierAt } from "../src/game/journey";
 
 describe("garden districts", () => {
-  test("every group of five levels has its own landscape", () => {
-    expect(LEVELS.map((_, level) => districtAt(level))).toEqual(
-      ["meadow", "lake", "valley", "festival"].flatMap(name => Array(5).fill(name)),
+  const scenes = ROUTES.flatMap(route => route.stops);
+  test("each ten-level band visits three different stops", () => {
+    expect(new Set(scenes).size).toBe(12);
+    expect(Object.keys(SCENES)).toEqual(scenes);
+    expect(LEVELS.map((_, level) => sceneAt(level))).toEqual(
+      scenes.flatMap((id, i) => Array(i % 3 === 2 ? 4 : 3).fill(id)),
     );
+    LEVELS.forEach((_, i) => {
+      expect(stageInTier(i)).toBe(i % 10);
+      expect(tierAt(i)).toBe(Math.floor(i / 10));
+      expect(regionOf(sceneAt(i))).toBe(ROUTES[tierAt(i)]!.region);
+    });
   });
 
-  test.each(["meadow", "lake", "valley", "festival"] as const)("%s keeps the same twelve-bed slab and valid meshes", name => {
+  test.each(scenes)("%s keeps the same twelve-bed slab and valid meshes", name => {
     const garden = makeClay(name);
     garden.update(0);
     garden.update(12.5);

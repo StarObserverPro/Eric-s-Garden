@@ -2,11 +2,22 @@ import { describe, expect, test } from "vitest";
 import { blankState, LEVELS, plant, grow, actOnPlot, MAX_STAGE, awardAnswer, basketOrder, canAdvance } from "../src/game/model";
 import { growthProblem } from "../src/game/growth-problems";
 import { emptyBook, loadBook, saveBook, creditAnswer } from "../src/game/practice-book";
-import { answer, operators, pickingProblem, withChoices } from "../src/game/practice";
+import { answer, expression, operators, pickingProblem, withChoices, type Calculation } from "../src/game/practice";
+
+function checkArithmetic(fact: Calculation, limit: number) {
+  const result = answer(fact);
+  for (const n of [fact.a, fact.b, result]) expect(Number.isInteger(n) && n >= 0 && n <= limit).toBe(true);
+  if (fact.op === "÷" || fact.op === "×") {
+    for (const n of [fact.b, fact.op === "÷" ? result : fact.a]) expect(n >= 2 && n <= 9).toBe(true);
+  }
+}
 
 describe("math from gardening", () => {
   test("the first level stays guided, subsequent gardens get four interruptions plus a harvest problem", () => {
     const book = emptyBook();
+    const prompts = new Set<string>();
+    const twoSteps: number[] = [];
+    expect(LEVELS).toHaveLength(40);
     for (const [level] of LEVELS.entries()) {
       const state = { ...blankState(), level };
       const ops = new Set<string>();
@@ -22,14 +33,26 @@ describe("math from gardening", () => {
         if (level === 0) expect(problem).toBeUndefined();
         else {
           expect(problem).toBeTruthy();
-          const q = withChoices(problem!);
-          expect(q.prompt.match(/\d+/g)?.map(Number).sort()).toEqual([q.a,q.b].sort());
+          const limit = level < 10 ? basketOrder(state).target : level < 20 ? 20 : level < 30 ? 50 : 99;
+          const q = withChoices(problem!, Math.random, limit);
+          expect(growthProblem(structuredClone(state))?.prompt).toBe(q.prompt);
+          expect(prompts.has(q.prompt), q.prompt).toBe(false);
+          prompts.add(q.prompt);
+          const numbers = expression(q).filter(part => typeof part === "number");
+          expect(q.prompt.match(/\d+/g)?.map(Number).sort()).toEqual(numbers.sort());
           expect(q.prompt).not.toMatch(/undefined|NaN/);
+          expect(q.prompt.length).toBeLessThanOrEqual(110);
           expect(new Set(q.choices).size).toBe(4);
           expect(q.choices).toContain(answer(q));
-          expect(q.choices.every(n => Number.isInteger(n) && n >= 0 && n < 100)).toBe(true);
-          if (q.op === "÷" || q.op === "×") {
-            for (const n of [q.b, q.op === "÷" ? answer(q) : q.a]) expect(n >= 2 && n <= 9).toBe(true);
+          expect(q.choices.every(n => Number.isInteger(n) && n >= 0 && n <= limit)).toBe(true);
+          checkArithmetic(q, limit);
+          if (q.first) {
+            twoSteps.push(level + 1);
+            checkArithmetic(q.first, limit);
+            expect(answer(q.first)).toBe(q.op === "÷" || q.op === "×" ? q.a : q.b);
+          }
+          if (q.op === "÷" && !q.first) {
+            expect(q.perTurn?.(answer(q))).toContain(" 0 ");
           }
           ops.add(q.op);
           creditAnswer(book, `grow-${level}-${round}`);
@@ -59,12 +82,14 @@ describe("math from gardening", () => {
       awardAnswer(state);
       expect(canAdvance(state)).toBe(true);
     }
+    expect(prompts.size).toBe(117);
+    expect(twoSteps).toEqual([26, 28, 30, 35, 38, 40]);
     let value = "";
     const store = { getItem: () => value, setItem: (_:string, v:string) => {value = v;}, removeItem: () => {} };
     saveBook(store, book);
     const resumed = loadBook(store);
     expect(resumed.credited).toEqual(book.credited);
     for (const id of book.credited) creditAnswer(resumed,id);
-    expect(resumed.flowers).toBe(19 * 5);
+    expect(resumed.flowers).toBe(39 * 5);
   });
 });

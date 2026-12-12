@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   LEVELS, MAX_STAGE, actOnPlot, basketOrder, blankState, plant, putInBasket, sharingProgress, startSharing,
 } from "../src/game/model";
+import { SCENES, sceneAt } from "../src/game/journey";
 import { gardenQuestion } from "../src/ui/arithmetic-learning";
 import { hintText, explanation } from "../src/ui/practice-visual";
 import {
@@ -38,7 +39,7 @@ describe("garden arithmetic", () => {
               const numbers = q.prompt.match(/\d+/g)!.map(Number);
               const expected = q.first ? [q.first.a, q.first.b, q.op === "÷" || q.op === "×" ? q.b : q.a] : [q.a, q.b];
               expect(numbers.sort()).toEqual(expected.sort());
-              const gardenMax = level < 5 ? basketOrder(state).target : level < 10 ? 20 : level < 15 ? 50 : 99;
+              const gardenMax = level < 10 ? basketOrder(state).target : level < 20 ? 20 : level < 30 ? 50 : 99;
               const max = range === "garden" ? gardenMax : Math.min(range, 99);
               expect(q.a <= max && q.b <= max && result <= max).toBe(true);
               expect(result >= 0 && Number.isInteger(result)).toBe(true);
@@ -48,9 +49,9 @@ describe("garden arithmetic", () => {
               for (const step of q.first ? [q, q.first] : [q]) {
                 if (step.op === "÷") {
                   expect(step.a % step.b).toBe(0);
-                  expect(step.b <= 9 && answer(step) <= 9).toBe(true);
+                  expect(step.b >= 2 && answer(step) >= 2 && step.b <= 9 && answer(step) <= 9).toBe(true);
                 }
-                if (step.op === "×") expect(step.a <= 9 && step.b <= 9).toBe(true);
+                if (step.op === "×") expect(step.a >= 2 && step.b >= 2 && step.a <= 9 && step.b <= 9).toBe(true);
                 expect(answer(step) <= max).toBe(true);
               }
             }
@@ -59,6 +60,50 @@ describe("garden arithmetic", () => {
       }
       expect(JSON.stringify(state)).toBe(original);
     }
+  });
+
+  test("each stop changes regrouping and table facts inside its range", () => {
+    for (let level = 10; level < 40; level++) {
+      const stage = level % 10;
+      for (const random of [() => 0, rng(level), () => .9999]) {
+        const cards = deal({ ...blankState(), level }, opts, random).slice(0, 4);
+        const byOp = (op: typeof operators[number]) => cards.find(q => q.op === op)!;
+        expect(cards.every(q => q.source === SCENES[sceneAt(level)])).toBe(true);
+        const sum = byOp("+"), diff = byOp("−");
+        const product = byOp("×"), quotient = byOp("÷");
+        for (const [a, b] of [[sum.a, sum.b], [answer(diff), diff.b]] as const) {
+          const ones = a % 10 + b % 10;
+          if (stage < 3) expect(ones).toBeLessThan(10);
+          else if (stage < 6) expect(ones).toBe(10);
+          else expect(ones).toBeGreaterThan(10);
+        }
+        for (const [a, b] of [[product.a, product.b], [answer(quotient), quotient.b]] as const) {
+          if (stage < 3) expect(Math.min(a,b)).toBeLessThanOrEqual(level < 20 ? 2 : level < 30 ? 3 : 5);
+          if (stage >= 6) expect(Math.min(a,b)).toBeGreaterThanOrEqual(level < 20 ? 3 : level < 30 ? 6 : 7);
+        }
+        // No subtraction or division can be answered by simply reading
+        // its inverse from an earlier story in the same set.
+        expect([sum.a, sum.b].sort()).not.toEqual([answer(diff), diff.b].sort());
+        expect([product.a, product.b].sort()).not.toEqual([answer(quotient), quotient.b].sort());
+      }
+    }
+  });
+
+  test("all forty picking prompts have different stories at the same milestone", () => {
+    const prompts = LEVELS.map((_, level) => {
+      const state = { ...blankState(), level, tool: "harvest" as const };
+      plant(state);
+      state.round = MAX_STAGE;
+      for (const plot of state.plots.slice(0, 4)) {
+        plot.stage = MAX_STAGE;
+        actOnPlot(state, plot.index);
+      }
+      const story = pickingProblem(state)!;
+      expect(story.b).toBe(4);
+      expect(story.prompt).toMatch(/^[A-Za-z].*\?$/);
+      return story.prompt.replace(/\d+/g, "#");
+    });
+    expect(new Set(prompts).size).toBe(40);
   });
 
   test("sowing, full rows, irrigation and harvest supply the first question", () => {

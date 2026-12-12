@@ -11,6 +11,7 @@ import {
   basketOrder,
   currentLevel,
   districtName,
+  nextOrder,
   grow,
   harvestedCount,
   harvestedTotal,
@@ -27,6 +28,7 @@ import {
   type CropId,
   type Tool,
 } from "./game/model";
+import { openMap } from "./ui/route-map";
 import { sprinkle } from "./ui/watering";
 import { loadBook } from "./game/practice-book";
 import { countCare } from "./game/arithmetic";
@@ -119,13 +121,13 @@ function updateScore() {
   const left = Math.max(LEVEL_GOAL - state.levelCorrect, state.harvestAnswered ? 0 : 1);
   const last = state.level === LEVELS.length - 1;
   const next = el<HTMLButtonElement>("gardenNext");
-  next.textContent = last ? "完成闯关" : "下一关";
+  next.textContent = last ? "完成闯关" : nextOrder(state) === state.level + 1 ? "下一关" : `去第 ${nextOrder(state) + 1} 关`;
   next.hidden = !canAdvance(state);
   el("stars").textContent = String(state.stars);
   el("stars").parentElement!.setAttribute("aria-label", `答题共获得 ${state.stars} 颗星`);
   element.next.hidden = !canAdvance(state);
   element.next.textContent = next.textContent;
-  element.completeText.textContent = state.completed ? "20 关都通过啦！" : left
+  element.completeText.textContent = state.completed ? `${LEVELS.length} 关都通过啦！` : left
     ? `再答对 ${left} 题就能${last ? "通关" : "过关"}！`
     : `第 ${state.level + 1} 关的星星集齐啦！`;
   el("harvestPractice").textContent = canAdvance(state) || state.completed ? "继续答题" : "做口算题";
@@ -163,7 +165,8 @@ function update() {
   const area = document.createElement("small");
   area.textContent = districtName(state.level);
   el("levelBadge").append(area);
-  el("levelBadge").title = `${currentLevel(state).title} · 共 ${LEVELS.length} 关`;
+  el("levelBadge").title = `${currentLevel(state).title} · 共 ${LEVELS.length} 关 · 查看菜园地图`;
+  el("levelBadge").setAttribute("aria-label", `第 ${state.level + 1} 关 ${area.textContent}，查看菜园地图`);
   el("progress").textContent = `${order.collected}/${order.target}`;
   el("fill").style.width = (100 * order.collected) / order.target + "%";
   updateScore();
@@ -183,7 +186,7 @@ function update() {
   );
   const done = order.complete;
   const left = Math.max(LEVEL_GOAL - state.levelCorrect, state.harvestAnswered ? 0 : 1);
-  instruction = state.completed ? "20 关都通过啦！还可以继续练习。"
+  instruction = state.completed ? `${LEVELS.length} 关都通过啦！还可以继续练习。`
     : canAdvance(state) ? "这一关的星星集齐啦！"
     : done ? `分菜或做口算，再答对 ${left} 题！`
     : !state.planted ? state.levelCorrect >= LEVEL_GOAL ? "去播种，收齐后再答一题！"
@@ -456,6 +459,7 @@ element.levelDialog.addEventListener("close", update);
 el("practiceDialog").addEventListener("close", update);
 element.next.onclick = goToNextLevel;
 el("gardenNext").onclick = goToNextLevel;
+el("levelBadge").onclick = el("showRoute").onclick = () => openMap(state);
 el("settingsBtn").onclick = () => {
   el("weather").textContent =
     `第 ${state.level + 1} / ${LEVELS.length} 关 · ${districtName(state.level)} · ${currentLevel(state).title} · ${currentLevel(state).weather}`;

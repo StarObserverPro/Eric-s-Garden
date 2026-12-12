@@ -1,4 +1,5 @@
-import { basketOrder, canAdvance, LEVEL_GOAL, LEVELS, MAX_STAGE, type GameState } from "../game/model";
+import { tierAt } from "../game/journey";
+import { basketOrder, canAdvance, nextOrder, LEVEL_GOAL, LEVELS, MAX_STAGE, type GameState } from "../game/model";
 import { growthProblem } from "../game/growth-problems";
 import { countCare } from "../game/arithmetic";
 import {
@@ -118,7 +119,7 @@ export function mountPractice(
     const story = !from && liveStory(getGarden());
     if (story) {
       paused = { round, id: story.id, growth: story.growth };
-      round = start([withChoices(story.problem)]);
+      round = start([withChoices(story.problem, Math.random, [12, 20, 50, 99][tierAt(getGarden().level)])]);
     } else if (from) {
       from.closest("dialog")!.close();
       // These two explicitly labelled shortcuts always refer to this order.
@@ -222,7 +223,8 @@ export function mountPractice(
 
   function nextLevelButton() {
     const last = getGarden().level === LEVELS.length - 1;
-    return button(last ? "完成闯关 →" : "下一关 →", "math-advance", () => {
+    const next = nextOrder(getGarden());
+    return button(last ? "完成闯关 →" : next === getGarden().level + 1 ? "下一关 →" : `去第 ${next + 1} 关`, "math-advance", () => {
       if (!canAdvance(getGarden())) return;
       paused = undefined;
       origin = undefined;

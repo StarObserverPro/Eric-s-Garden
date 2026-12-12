@@ -1,10 +1,6 @@
 import { basketOrder, type PlotState, type GameState, type WeatherId } from "../game/model";
 
-const districts = ["meadow", "lake", "valley", "festival"] as const;
-export type District = typeof districts[number];
-export function districtAt(level: number): District {
-  return districts[Math.floor(level / 5)] ?? "meadow";
-}
+import type { SceneId } from "../game/journey";
 
 export interface Viewport {
   width: number;
@@ -17,7 +13,7 @@ export interface Viewport {
 
 export interface GardenView {
   resize(view: Viewport): void;
-  draw(plots: readonly PlotState[], weather: WeatherId, time: number, angle: number, zoom: number, district: District): void;
+  draw(plots: readonly PlotState[], weather: WeatherId, time: number, angle: number, zoom: number, scene: SceneId): void;
   point(index: number): { x: number; y: number; size: number };
   dispose(): void;
 }

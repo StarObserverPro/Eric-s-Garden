@@ -1,3 +1,4 @@
+import { JOURNEY_LENGTH, oldOrderIndex } from "./journey";
 import { answer, extraProblem, factKey, focusGroups, operators, ROUND_SIZE, twoStepProblem, withChoices,
   type Fact, type Operator, type Settings } from "./practice";
 import type { StorageLike } from "./model";
@@ -7,6 +8,7 @@ const MAX_REVIEW = 24;
 export const REWARD_INTERVAL = 10;
 interface Tally { solved: number; first: number }
 export interface PracticeBook {
+  journeySize: number;
   settings: Settings;
   tally: Record<Operator, Tally>;
   review: Fact[];
@@ -18,6 +20,7 @@ export interface PracticeBook {
 export function emptyBook(): PracticeBook {
   const tally = () => ({ solved: 0, first: 0 });
   return {
+    journeySize: JOURNEY_LENGTH,
     settings: { range: "garden", focus: "all", input: "choice" },
     tally: { "+": tally(), "−": tally(), "×": tally(), "÷": tally() },
     review: [], flowers: 0, credited: [],
@@ -60,8 +63,16 @@ export function loadBook(storage: StorageLike): PracticeBook {
     if (settings?.input === "keypad") book.settings.input = "keypad";
     book.flowers = count(data.flowers);
     if (Array.isArray(data.credited)) {
-      book.credited = [...new Set(data.credited.filter(key => typeof key === "string" &&
-        /^(?:table-1?[0-9]-(?:target|collected)|share-1?[0-9]|pick-(?:[1-9]|1[0-9])-(?:[1-9]|1[01])|grow-(?:[1-9]|1[0-9])-[1-3])$/.test(key)))];
+      const seen = new Set<string>();
+      for (const key of data.credited) {
+        if (typeof key !== "string" || !/^(?:table-\d{1,2}-(?:target|collected)|share-\d{1,2}|pick-[1-9]\d?-(?:[1-9]|1[01])|grow-[1-9]\d?-[1-3])$/.test(key)) continue;
+        const parts = key.split("-");
+        const level = Number(parts[1]);
+        if (level >= JOURNEY_LENGTH || (data.journeySize === undefined && level >= 20)) continue;
+        parts[1] = String(data.journeySize === undefined ? oldOrderIndex(level) : level);
+        seen.add(parts.join("-"));
+      }
+      book.credited = [...seen];
     }
     for (const op of operators) {
       const solved = count(data.tally?.[op]?.solved);
