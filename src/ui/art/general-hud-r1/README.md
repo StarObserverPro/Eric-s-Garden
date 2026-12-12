@@ -1,9 +1,5 @@
-# General HUD Art R1 runtime pack
+# 菜园工具和提示图标
 
-Generated transparent WebP runtime derivatives.
+此处存放透明背景的 WebP 图标。原始素材位置、尺寸和数量见[来源记录](provenance.json)。
 
-- `webp/1x`: 64×64
-- `webp/2x`: 128×128 runtime import
-- `webp/3x`: 192×192
-
-Source masters and grouped sheets remain in the linked Drive handoff. Weather and arithmetic operators stay on their approved existing runtime sources.
+[界面图标模块](../../general-hud-art.ts)只从这里取用统计、提示、幼苗和保护图标。新版工具栏、虫子、水滴和星星使用[新绘制的图标](../../tool-toys.svg)。旧素材的 [2x](webp/2x/) 目录存放 128 × 128 图标。另保留 [1x](webp/1x/) 的 64 × 64 和 [3x](webp/3x/) 的 192 × 192 版本。果蔬和口算符号的来源见[口算图形素材](../arithmetic-r1/README.md)。

@@ -1,6 +1,7 @@
 import type { CropId } from "../game/model";
 
-const spriteUrl = new URL("./art/arithmetic-r1/runtime.svg", import.meta.url).href;
+import toys from "./arithmetic-toys.svg?raw";
+
 const NS = "http://www.w3.org/2000/svg";
 export type FeedbackArt = "correct" | "retry" | "water" | "star" | "seed" | "basket";
 export type MathPart = number | "?" | "(" | ")" | "+" | "−" | "×" | "÷" | "=" | ">" | "<";
@@ -10,12 +11,17 @@ const operators: Partial<Record<MathPart, string>> = {
 
 /** Trusted local symbols only. Decorations never own pointer/focus targets. */
 function symbol(id: string): SVGSVGElement {
+  if (!document.getElementById("toy-symbols")) {
+    // Inline local sprites so a downloaded copy works under file:// as well.
+    const library = new DOMParser().parseFromString(toys, "image/svg+xml").documentElement;
+    document.body.append(library);
+  }
   const svg = document.createElementNS(NS, "svg");
   svg.classList.add("arithmetic-art");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
   const use = document.createElementNS(NS, "use");
-  use.setAttribute("href", `${spriteUrl}#${id}`);
+  use.setAttribute("href", `#toy-${id}`);
   svg.append(use);
   svg.dataset.art = id;
   return svg;
@@ -42,6 +48,7 @@ export function equationText(parts: readonly MathPart[]): string { return parts.
 export function equation(parts: readonly MathPart[], className = ""): HTMLElement {
   const row = document.createElement("div");
   row.className = `math-equation ${parts.length > 7 ? "math-equation-long" : ""} ${className}`;
+  row.style.setProperty("--slots", String(parts.join("").length));
   row.setAttribute("role", "img");
   row.setAttribute("aria-label", equationText(parts));
   row.dataset.equation = equationText(parts);

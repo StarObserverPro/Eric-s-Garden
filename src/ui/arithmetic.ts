@@ -1,7 +1,6 @@
 import {
-  CROPS, MAX_STAGE, basketOrder, sharingProgress, type GameState,
+  CROPS, LEVELS, basketOrder, sharingProgress, type GameState,
 } from "../game/model";
-import { countCare, type OrderLine } from "../game/arithmetic";
 import { cropArt, feedbackArt, equation } from "./arithmetic-art";
 import { harvestEquation } from "./arithmetic-learning";
 import "./arithmetic.css";
@@ -10,58 +9,6 @@ import "./arithmetic-learning.css";
 export type SharingAction =
   | { kind: "start" | "restart" }
   | { kind: "put" | "take"; basket: number };
-
-/** Both HUDs are projections of the same garden; neither stores quantities. */
-export function renderOrder(list: HTMLElement, compact: HTMLElement, state: GameState): void {
-  const order = basketOrder(state);
-  list.setAttribute("aria-label", `今天的菜篮：已有 ${order.collected} 棵，目标 ${order.target} 棵，还差 ${order.remaining} 棵`);
-  list.replaceChildren(...order.lines.map(orderChip));
-
-  const care = countCare(state.plots, MAX_STAGE);
-  const headline = node("div", "order-hud-head");
-  const missing = node("b", "order-hud-missing", order.complete ? "这一篮装满啦" : `还差 ${order.remaining} 棵`);
-  missing.prepend(feedbackArt("basket"));
-  headline.append(missing);
-  const status = !state.planted ? "🌱 先播种"
-    : care.pests && (state.tool === "spray" || !care.remaining) ? `🐛 还剩 ${care.pests} 块`
-      : care.remaining ? `💧 还需 ${care.remaining} 块`
-        : care.total ? "🌿 可以长大啦" : order.complete ? "✓ 收好啦" : "点成熟的菜";
-  headline.append(node("span", "order-hud-care", status));
-  const crops = node("div", "order-hud-crops");
-  for (const line of order.lines) {
-    const item = node("div", "order-hud-crop");
-    item.dataset.crop = line.crop;
-    item.dataset.complete = String(line.remaining === 0);
-    item.setAttribute("aria-label", `${CROPS[line.crop][0]}，已有 ${line.collected}，目标 ${line.target}，还差 ${line.remaining}`);
-    const icon = node("span", "order-hud-icon");
-    icon.append(cropArt(line.crop));
-    item.append(icon, node("b", "order-hud-count", `${line.collected}/${line.target}`));
-    crops.append(item);
-  }
-  compact.replaceChildren(headline, crops);
-}
-
-function orderChip(line: OrderLine): HTMLElement {
-  const chip = node("div", "target-chip order-chip");
-  chip.dataset.crop = line.crop;
-  chip.dataset.complete = String(line.remaining === 0);
-  const icon = node("span", "emoji");
-  icon.append(cropArt(line.crop));
-  chip.append(icon, node("b", "order-crop-name", CROPS[line.crop][0]));
-  const counts = node("div", "order-counts");
-  counts.append(node("span", "order-owned", `已有 ${line.collected}/${line.target}`), node("span", "order-missing", line.remaining ? `还差 ${line.remaining}` : "✓ 满啦"));
-  const slots = node("div", "order-slots");
-  slots.setAttribute("aria-hidden", "true");
-  for (let index = 0; index < line.target; index += 1) {
-    const filled = index < line.collected;
-    const slot = node("span", "order-slot");
-    if (filled) slot.append(cropArt(line.crop));
-    slot.dataset.filled = String(filled);
-    slots.append(slot);
-  }
-  chip.append(counts, slots);
-  return chip;
-}
 
 /** Existing completion surface, not another modal or a care/level gate. */
 export function renderArithmeticCompletion(
@@ -91,7 +38,8 @@ export function renderArithmeticCompletion(
     const start = actionButton("试试平均分", "start", () => act({ kind: "start" }));
     start.prepend(feedbackArt("basket"));
     start.classList.add("sharing-start");
-    content.append(start, node("p", "sharing-optional", "也可以直接去下一关。"));
+    const skip = state.level + 1 < LEVELS.length ? "也可以直接去下一关。" : "也可以直接回菜园。";
+    content.append(start, node("p", "sharing-optional", skip));
   } else {
     const section = node("section", "sharing-game");
     section.setAttribute("aria-label", "把收获平均分到篮子里");

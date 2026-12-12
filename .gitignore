@@ -4,3 +4,7 @@ node_modules/
 dist/
 coverage/
 .vite/
+
+browser-evidence/
+__pycache__/
+dist-compare/

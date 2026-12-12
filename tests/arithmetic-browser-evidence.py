@@ -1,270 +1,182 @@
-"""Bounded production-browser arithmetic journeys; no game/debug hooks.
+"""Play five levels without WebGL. Only ordinary controls can change a save."""
+from browser_support import check_frame, check_dialog, check_targets, chromium, ready, saved, session
 
-Run against `vite preview` with playwright==1.57.0 and an installed Chromium.
-All five levels use real mouse/touch actions from a fresh save. Save reads are
-observations, never fabricated counts or replacements for player actions.
-"""
-import json
-import math
-import os
-import shutil
-from pathlib import Path
-from playwright.sync_api import sync_playwright
-from arithmetic_ui_browser_support import question_journey, assert_sharing_recap
-
-URL = os.environ.get("ARITHMETIC_URL", "http://127.0.0.1:4175")
-OUT = Path(os.environ.get("ARITHMETIC_EVIDENCE", "browser-evidence/arithmetic"))
-OUT.mkdir(parents=True, exist_ok=True)
-KEY = "eric-secret-garden-r2"
-BROWSER = os.environ.get("ARITHMETIC_BROWSER") or next(
-    (path for name in ["google-chrome", "chromium", "chromium-browser"] if (path := shutil.which(name))), None)
-REPORT = {"source": os.environ.get("ARITHMETIC_HEAD_SHA", os.environ.get("GITHUB_SHA", "local-workbench")), "renderer": "Canvas fallback", "journeys": []}
+EXPECTED = ["tomato", "corn", "lettuce", "2", "6"]
+EQUATIONS = ["4 > 3", "3 > 2", "1 + 1 + 1 + 1 = 4", "3 − 1 = 2", "3 + 3 = 6"]
+TARGETS = [
+    dict(carrot=3, tomato=4, corn=1, pumpkin=2),
+    dict(carrot=2, tomato=3, corn=3, pumpkin=2),
+    dict(carrot=2, tomato=2, corn=2, pumpkin=2, lettuce=4),
+    dict(carrot=2, tomato=3, corn=2, pumpkin=1, lettuce=4),
+    dict(carrot=1, tomato=2, corn=2, pumpkin=1, lettuce=3, strawberry=3),
+]
 
 
-def saved(page):
-    return page.evaluate("key => JSON.parse(localStorage.getItem(key))", KEY)
-
-
-def settle(page):
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-
-
-def ready(page):
-    # Portrait diagnostics intentionally live in a closed notebook. Observe the
-    # actual ready attribute, then require the visible active canvas separately.
-    page.locator('#rendererIndicator[data-status="ready"]').wait_for(state="attached", timeout=10000)
-    page.locator('#gardenCanvas2d.is-active').wait_for(state="visible", timeout=10000)
-
-
-def activate(page, selector, touch):
-    target = page.locator(selector)
-    assert target.count() == 1, f"ambiguous/missing action: {selector}"
-    if touch:
-        target.tap(timeout=8000)
-    else:
-        target.click(timeout=8000)
-    settle(page)
-
-
-def hit_plot(page, index, touch):
-    """Canvas soil-centre projection, kept in sync with Canvas2DRenderer.#project.
-    This computes only the input location, never changes the garden model.
-    """
-    state = saved(page)
-    rect = page.locator("#gardenCanvas2d").bounding_box()
-    view = page.evaluate("JSON.parse(localStorage.getItem('eric-secret-garden-camera-view-r1') || 'null')")
-    zoom = view["zoom"] if view else state["camera"]["zoom"]
-    angle = state["camera"]["angle"]
-    x, z = (index % 4 - 1.5) * 1.65, (index // 4 - 1) * 1.75
-    rx, rz = x * math.cos(angle) - z * math.sin(angle), x * math.sin(angle) + z * math.cos(angle)
-    scale = min(rect["width"] / 13.4, rect["height"] / 9.6) * zoom
-    px = rect["x"] + rect["width"] * .5 + (rx - rz) * scale
-    py = rect["y"] + rect["height"] * .59 + (rx + rz) * scale * .42 - .14 * scale
-    if touch:
-        page.touchscreen.tap(px, py)
-    else:
-        page.mouse.click(px, py)
-    settle(page)
-
-
-def screenshot(page, name):
-    page.screenshot(path=str(OUT / f"{name}.png"), timeout=10000)
-
-
-def check_layout(page, name, touch, sharing=False):
-    geometry = page.evaluate("""() => {
-      const rect = el => {const r=el.getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,scroll:el.scrollWidth,client:el.clientWidth};};
-      const result = {viewport:[innerWidth,innerHeight],body:document.documentElement.scrollWidth};
-      for(const id of ['orderHud','levelDialog','nextLevelBtn']) result[id]=rect(document.getElementById(id));
-      result.chips=[...document.querySelectorAll('#orderHud .order-hud-crop')].map(rect);
-      result.baskets=[...document.querySelectorAll('.sharing-basket')].map(rect);
-      result.actions=[...document.querySelectorAll('.sharing-action')].map(rect);
-      return result;
-    }""")
-    width, height = geometry["viewport"]
-    assert geometry["body"] <= width + 1, (name, "page horizontal overflow", geometry)
-    if touch:
-        hud = geometry["orderHud"]
-        assert hud["w"] > 0 and hud["x"] >= 0 and hud["right"] <= width, (name, "HUD outside viewport", geometry)
-        assert hud["bottom"] < height * .35, (name, "HUD dominates garden", geometry)
-        assert all(c["scroll"] <= c["client"] + 1 for c in geometry["chips"]), (name, "crop counters clipped", geometry)
-    if sharing:
-        dialog = geometry["levelDialog"]
-        assert dialog["x"] >= -1 and dialog["right"] <= width + 1 and dialog["y"] >= -1 and dialog["bottom"] <= height + 1, (name, "dialog outside viewport", geometry)
-        assert dialog["scroll"] <= dialog["client"] + 1, (name, "dialog horizontal overflow", geometry)
-        assert all(b["scroll"] <= b["client"] + 1 for b in geometry["baskets"]), (name, "basket overflow", geometry)
-        assert all(a["h"] >= 44 and a["w"] >= 44 for a in geometry["actions"]), (name, "small touch action", geometry)
-        assert page.locator('#nextLevelBtn').is_enabled(), "sharing became a next-level gate"
-    (OUT / f"{name}-geometry.json").write_text(json.dumps(geometry, indent=2))
-
-
-def grow_to_harvest(page, touch):
-    if not saved(page) or not saved(page)["planted"]:
-        activate(page, "#growBtn", touch)
-    for _ in range(4):
-        if saved(page)["round"] >= 4:
-            break
-        state = saved(page)
-        dry = [p["index"] for p in state["plots"] if p["crop"] and p["stage"] < 4 and not p["watered"]]
-        if dry:
-            activate(page, '[data-tool="water"]', touch)
-            for index in dry:
-                hit_plot(page, index, touch)
-                assert saved(page)["plots"][index]["watered"], ("water input missed", index)
-        pests = [p["index"] for p in saved(page)["plots"] if p["pest"]]
-        if pests:
-            activate(page, '[data-tool="spray"]', touch)
-            for index in pests:
-                before = sum(p["pest"] for p in saved(page)["plots"])
-                hit_plot(page, index, touch)
-                assert sum(p["pest"] for p in saved(page)["plots"]) == before - 1
-        before = saved(page)["round"]
-        activate(page, "#growBtn", touch)
-        assert saved(page)["round"] == before + 1, "real care did not advance growth"
-        if saved(page)["level"] == 0 and saved(page)["round"] == 3:
-            assert sum(p["watered"] for p in saved(page)["plots"]) == 4, "sunshower did not water four real beds"
-    activate(page, '[data-tool="harvest"]', touch)
-    indices = [p["index"] for p in saved(page)["plots"] if p["crop"] and not p["harvested"]]
-    for index in indices:
-        before = sum(saved(page)["harvested"].values())
-        hit_plot(page, index, touch)
-        state = saved(page)
-        assert sum(state["harvested"].values()) == before + 1, ("harvest input missed", index)
-        progress = page.locator("#levelProgress").text_content()
-        assert progress.startswith(str(before + 1) + " /"), "order HUD stale"
-        if before + 1 == len(indices) - 1:
-            screenshot(page, f"{'touch' if touch else 'desktop'}-one-missing-level{state['level']}")
-    assert page.locator("#levelDialog").evaluate("el => el.open"), "completion not wired"
-    assert page.locator("#levelQuestion .answer-btn").count() == 0, "completion still starts with a quiz"
-
-
-def assert_tokens(page, count):
-    ids = page.locator(".sharing-token").evaluate_all("els => els.map(el => Number(el.dataset.token)).sort((a,b)=>a-b)")
-    assert ids == list(range(count)), "a harvested token duplicated or vanished"
-
-
-def share(page, touch, name):
+def question(page, click, level, source):
     original = saved(page)
-    activate(page, '[data-focus-key="start"]', touch)
-    baskets = page.locator(".sharing-basket").count()
+    click("#statsBtn")
+    click("#questionBtn")
+    check_dialog(page, "#statsDialog")
+    box = page.locator("#questionBox")
+    assert box.get_attribute("data-source") == source
+    refs = box.locator(".question-reference").evaluate_all(
+        "els => els.map(el => [el.dataset.crop, Number(el.dataset.count)])")
+    assert refs and all(TARGETS[level][crop] == count for crop, count in refs)
+    assert box.locator(".math-equation").count() == 0
+    choices = box.locator(".answer-btn").evaluate_all("els => els.map(el => el.dataset.answer)")
+    wrong = next(choice for choice in choices if choice != EXPECTED[level])
+    click(f'#questionBox [data-answer="{wrong}"]')
+    assert box.locator(".math-equation").count() == 0
+    click(f'#questionBox [data-answer="{EXPECTED[level]}"]')
+    assert box.locator(".math-equation").get_attribute("aria-label") == EQUATIONS[level]
+    assert box.locator(".question-reference").count() == len(refs)
+    click(".question-return")
+    assert box.is_hidden() and page.locator("#statsSummary").is_visible()
+    page.keyboard.press("Escape")
+    assert saved(page) == original, "reading a table modified the garden"
+
+
+def controls(page):
+    def bounds(selector):
+        return page.locator(selector).bounding_box()
+
+    # Measure the layout box, excluding the temporary scale on a pressed button.
+    tray = bounds("#tools")
+    action = page.locator("#growBtn").evaluate("""button => {
+        const parent = button.offsetParent.getBoundingClientRect();
+        return {x: parent.left + button.offsetLeft, y: parent.top + button.offsetTop,
+                width: button.offsetWidth, height: button.offsetHeight};
+    }""")
+    assert abs(tray["y"] - action["y"]) < 1
+    assert abs(tray["height"] - action["height"]) < 1
+    if page.viewport_size["width"] < 500:
+        card = bounds("#practiceBtn")
+        assert abs(card["x"] - tray["x"]) < 1
+        assert abs(card["x"] + card["width"] - action["x"] - action["width"]) < 1
+        assert card["y"] + card["height"] < tray["y"]
+    return tray["x"], action["x"], action["width"]
+
+
+def harvest(page, click, level):
+    before = controls(page)
+    click("#growBtn")
+    after = controls(page)
+    assert after == before, (level, before, after)
+    for stage in range(1, 4):
+        state = saved(page)
+        assert state["round"] == stage and state["level"] == level
+        living = [p for p in state["plots"] if p["crop"]]
+        assert len(living) == sum(TARGETS[level].values())
+        check_targets(page, [p["index"] for p in living])
+        if level == 0 and stage == 3:
+            assert sum(p["watered"] for p in living) == 4, "missing sunshower assistance"
+        for tool, indices in [
+            ("water", [p["index"] for p in living if not p["watered"]]),
+            ("spray", [p["index"] for p in living if p["pest"]]),
+        ]:
+            if indices:
+                click(f'[data-tool="{tool}"]')
+            for i in indices:
+                click(f'button[data-plot="{i}"]')
+                plot = saved(page)["plots"][i]
+                assert plot["watered"] if tool == "water" else not plot["pest"], (tool, i)
+        click("#growBtn")
+
+    state = saved(page)
+    assert state["round"] == 4
+    click('[data-tool="harvest"]')
+    indices = [p["index"] for p in state["plots"] if p["crop"]]
+    check_targets(page, indices)
+    for count, i in enumerate(indices, 1):
+        click(f'button[data-plot="{i}"]')
+        state = saved(page)
+        assert state["plots"][i]["harvested"] and sum(state["harvested"].values()) == count
+    assert state["harvested"] == TARGETS[level]
+    assert state["stars"] == (level + 1) * 3
+    page.locator("#levelDialog[open]").wait_for()
+    check_dialog(page, "#levelDialog")
+    assert page.locator("#nextLevelBtn").is_enabled(), "arithmetic became a level gate"
+
+
+def check_tokens(page, total):
+    ids = page.locator(".sharing-token").evaluate_all("els => els.map(el => Number(el.dataset.token))")
+    assert sorted(ids) == list(range(total)), "harvest tokens duplicated or missing"
+
+
+def share(page, click, level):
+    original = saved(page)
     total = sum(original["harvested"].values())
-    check_layout(page, f"{name}-sharing-start", touch, True)
-    screenshot(page, f"{name}-sharing-start")
-    assert page.locator(".sharing-equation").count() == 0, "division answer shown before action"
-    for _ in range(total):
-        activate(page, '[data-focus-key="put-0"]', touch)
-    assert page.locator('.sharing-result[data-equal="false"]').count() == 1
-    assert_tokens(page, total)
-    screenshot(page, f"{name}-uneven")
+    click('[data-focus-key="start"]')
+    baskets = page.locator(".sharing-basket").count()
+    assert baskets == [2, 2, 3, 4, 3][level]
     each = total // baskets
-    for destination in range(1, baskets):
-        for _ in range(each):
-            activate(page, '[data-focus-key="take-0"]', touch)
-            activate(page, f'[data-focus-key="put-{destination}"]', touch)
-    assert page.locator('.sharing-result[data-equal="true"]').count() == 1
-    assert page.locator('.sharing-equation').get_attribute('aria-label').startswith(f"{total} ÷ {baskets} = {each}")
-    assert_tokens(page, total)
-    check_layout(page, f"{name}-sharing-equal", touch, True)
-    screenshot(page, f"{name}-sharing-equal")
-    assert_sharing_recap(page, name, OUT)
+    assert not page.locator(".sharing-equation").count()
+    # Deliberately overfill the first basket. Correct the split using real take / put actions.
+    for i in range(total):
+        click(f'[data-focus-key="put-{0 if i == total - 1 else i % baskets}"]')
+    assert page.locator('.sharing-result[data-equal="false"]').is_visible()
+    check_tokens(page, total)
+    click('[data-focus-key="take-0"]')
+    click(f'[data-focus-key="put-{baskets - 1}"]')
+    check_tokens(page, total)
+    check_dialog(page, "#levelDialog")
+    assert page.locator('.sharing-result[data-equal="true"]').is_visible()
+    math = page.locator(".sharing-equation .math-equation").evaluate_all(
+        "els => els.map(el => el.getAttribute('aria-label'))")
+    assert math == [f"{total} ÷ {baskets} = {each}", f"{baskets} × {each} = {total}"]
     after = saved(page)
     for field in ["harvested", "totalHarvest", "stars"]:
-        assert after[field] == original[field], f"sharing changed {field}"
-    placement = after["sharing"]
-    activate(page, '.arithmetic-close', touch)
-    assert not page.locator('#levelDialog').evaluate('el => el.open')
-    activate(page, '#growBtn', touch)
-    assert saved(page)["sharing"] == placement
-    page.reload(wait_until="networkidle")
-    ready(page)
-    activate(page, "#growBtn", touch)
-    assert saved(page)["sharing"] == placement and saved(page)["stars"] == original["stars"]
-    assert page.locator('.sharing-result[data-equal="true"]').count() == 1, "reload lost sharing arrangement"
-    activate(page, '[data-focus-key="restart"]', touch)
-    activate(page, '[data-focus-key="put-0"]', touch)
-    partial = saved(page)["sharing"]
-    # A practice distribution never moves a real harvest token.
-    snapshot = saved(page)
-    activate(page, "#harvestPractice", touch)
-    assert page.locator("dialog[open]").count() == 1
+        assert after[field] == original[field]
+    click(".arithmetic-close")
+    click("#growBtn")
+    assert saved(page) == after
+
+    # Practising division must never move real tokens or lose a partial split on reload.
+    click('[data-focus-key="restart"]')
+    click('[data-focus-key="put-0"]')
+    partial = saved(page)
+    click("#harvestPractice")
+    check_dialog(page, "#practiceDialog")
     assert page.locator(".practice-equation").get_attribute("aria-label") == f"{total} ÷ {baskets} = ?"
-    activate(page, ".practice-hint", touch)
-    activate(page, f'.practice-choice:text-is("{each}")', touch)
-    activate(page, "#closePractice", touch)
+    click(".practice-hint")
+    click(f'.practice-choice:text-is("{each}")')
+    click("#closePractice")
     page.locator("#levelDialog[open]").wait_for()
-    assert saved(page) == snapshot
-    assert_tokens(page, total)
-    page.reload(wait_until="networkidle")
-    ready(page)
-    activate(page, "#growBtn", touch)
-    assert saved(page)["sharing"] == partial
-    before_level = saved(page)["level"]
-    activate(page, '#nextLevelBtn', touch)
-    if before_level < 4:
-        assert saved(page)["level"] == before_level + 1 and saved(page)["sharing"] is None
-    else:
-        assert saved(page)["level"] == 4 and saved(page)["completed"]
-        assert saved(page)["stars"] == 15
-    return {"basketCount": baskets, "total": total, "each": each, "correction": True, "reload": True, "optional": True, "closeAndResume": True}
+    assert saved(page) == partial
+    check_tokens(page, total)
+    page.reload()
+    ready(page, "canvas")
+    click("#growBtn")
+    assert saved(page) == partial
+    assert page.locator('[data-focus-key="take-0"]').is_enabled()
+    check_tokens(page, total)
 
 
-with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=BROWSER, headless=True, args=["--no-sandbox", "--disable-gpu"])
-    try:
-        for name, width, height, touch in [("desktop",1440,900,False),("touch",390,844,True)]:
-            context = browser.new_context(viewport={"width":width,"height":height}, device_scale_factor=1, has_touch=touch, is_mobile=touch)
-            context.add_init_script("localStorage.setItem('eric-secret-garden-render-r1', JSON.stringify({preference:'canvas',instances:500,maxDpr:1}));")
-            page = context.new_page()
-            errors = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
-            page.set_default_timeout(10000)
-            try:
-                page.goto(URL, wait_until="networkidle")
-                ready(page)
-                assert "Canvas" in page.locator('#rendererName').inner_text()
-                assert page.locator('#targetList .order-slot').count() == 10
-                screenshot(page, f"{name}-initial")
-                check_layout(page, f"{name}-initial", touch)
-                summaries = []
-                for level in range(5):
-                    if touch and level >= 3:
-                        page.set_viewport_size({"width":320,"height":568})
-                        settle(page)
-                    check_layout(page, f"{name}-level{level}-order", touch)
-                    assert page.locator('#orderHud .order-hud-crop').count() == (6 if level == 4 else 5 if level >= 2 else 4)
-                    question_journey(page, touch, f"{name}-level{level}-target", level, OUT)
-                    grow_to_harvest(page, touch)
-                    if level >= 3:
-                        activate(page, ".arithmetic-close", touch)
-                        question_journey(page, touch, f"{name}-level{level}-collected", level, OUT, collected=True)
-                        activate(page, "#growBtn", touch)
-                    assert saved(page)["stars"] == (level + 1) * 3
-                    if level == 1:
-                        activate(page, '#nextLevelBtn', touch)
-                    else:
-                        if touch and level >= 2:
-                            page.set_viewport_size({"width":320,"height":568})
-                            settle(page)
-                        summaries.append(share(page, touch, f"{name}-level{level}"))
-                activate(page, '#growBtn', touch)
-                assert saved(page)["stars"] == 15
-                activate(page, '.arithmetic-close', touch)
-                if touch:
-                    activate(page, '#statsBtn', touch)
-                page.once("dialog", lambda dialog: dialog.accept())
-                activate(page, '#resetBtn', touch)
-                assert saved(page)["level"] == 0 and saved(page)["stars"] == 0
-                assert saved(page)["sharing"] is None and not saved(page)["harvested"]
-                assert not errors, errors
-                REPORT["journeys"].append({"name":name,"viewport":[width,height],"narrowTouch":[320,568] if touch else None,"input":"touchscreen.tap" if touch else "mouse.click","status":"pass","sharing":summaries,"errors":errors})
-            except Exception as error:
-                screenshot(page, f"{name}-FAILED")
-                (OUT / f"{name}-failed-dom.html").write_text(page.content())
-                REPORT["journeys"].append({"name":name,"status":"fail","error":str(error),"errors":errors})
-                raise
-            finally:
-                (OUT / "report.json").write_text(json.dumps(REPORT, ensure_ascii=False, indent=2))
-                context.close()
-    finally:
-        browser.close()
-print(json.dumps(REPORT, ensure_ascii=False, indent=2))
+with chromium("--disable-webgl") as browser:
+    for name, width, height, touch in [("desktop", 1440, 900, False), ("touch", 390, 844, True)]:
+        with session(browser, name, width, height, touch) as (page, click):
+            ready(page, "canvas")
+            check_frame(page, f"canvas-{name}")
+            for level in range(5):
+                if touch and level == 3:
+                    page.set_viewport_size({"width": 320, "height": 568})
+                question(page, click, level, "target")
+                harvest(page, click, level)
+                if level >= 3:
+                    click(".arithmetic-close")
+                    question(page, click, level, "collected")
+                    click("#growBtn")
+                if level != 1:  # Also exercise skipping the entire optional sharing activity.
+                    share(page, click, level)
+                click("#nextLevelBtn")
+                state = saved(page)
+                if level < 4:
+                    assert state["level"] == level + 1 and state["sharing"] is None
+                else:
+                    assert state["completed"] and state["stars"] == 15
+            click("#settingsBtn")
+            page.once("dialog", lambda d: d.accept())
+            click("#resetBtn")
+            state = saved(page)
+            assert state["level"] == state["stars"] == 0
+            assert state["sharing"] is None and not state["harvested"]

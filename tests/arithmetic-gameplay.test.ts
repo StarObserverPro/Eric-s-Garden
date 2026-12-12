@@ -6,7 +6,7 @@ import {
   type GameState, type StorageLike,
 } from "../src/game/model";
 import { countCare, countOrder, countSharing, normalizeSharing, sharingBasketCount } from "../src/game/arithmetic";
-import { createSceneSnapshot } from "../src/scene/snapshot";
+import { visiblePlots } from "../src/render/view";
 
 class MemoryStorage implements StorageLike {
   readonly values = new Map<string, string>();
@@ -113,8 +113,8 @@ describe("P0 real weather and pest subtraction", () => {
     expect(plant(state).toast).toContain("浇了 4 块，还剩 8 块");
     expect(weatherIdForState(state)).toBe("sunshower");
     expect(countCare(state.plots, MAX_STAGE)).toMatchObject({ total: 12, watered: 4, remaining: 8 });
-    const snapshot = createSceneSnapshot(state);
-    for (const plot of state.plots) if (plot.watered) expect(snapshot.plots[plot.index]!.wetness).toBeGreaterThan(0);
+    const snapshot = visiblePlots(state);
+    for (const plot of state.plots) if (plot.watered) expect(snapshot[plot.index]!.watered).toBe(true);
     const watered = state.plots.filter((plot) => plot.watered).map((plot) => plot.index);
     const other = blankState(); other.level = 2; plant(other);
     expect(other.plots.filter((plot) => plot.watered).map((plot) => plot.index)).toEqual(watered);

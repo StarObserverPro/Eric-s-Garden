@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="tool-symbols" aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute;pointer-events:none;overflow:hidden">
+  <defs>
+    <radialGradient id="tg-sky" cx=".31" cy=".16" r=".89">
+      <stop stop-color="#bcfcff"/><stop offset=".42" stop-color="#47ceff"/><stop offset=".78" stop-color="#209df1"/><stop offset="1" stop-color="#166cd3"/>
+    </radialGradient>
+    <linearGradient id="tg-blue" x2=".25" y2="1">
+      <stop stop-color="#6eeeff"/><stop offset=".42" stop-color="#26b4fa"/><stop offset="1" stop-color="#1967cb"/>
+    </linearGradient>
+    <radialGradient id="tg-mint" cx=".32" cy=".2" r=".87">
+      <stop stop-color="#adfff0"/><stop offset=".42" stop-color="#35e3b3"/><stop offset=".83" stop-color="#0db396"/><stop offset="1" stop-color="#008376"/>
+    </radialGradient>
+    <radialGradient id="tg-grass" cx=".3" cy=".15" r=".92">
+      <stop stop-color="#ecff8a"/><stop offset=".43" stop-color="#a4ee31"/><stop offset=".8" stop-color="#5fc52c"/><stop offset="1" stop-color="#249c3a"/>
+    </radialGradient>
+    <radialGradient id="tg-leaf" cx=".28" cy=".14" r=".96">
+      <stop stop-color="#b4fa6f"/><stop offset=".42" stop-color="#5adc43"/><stop offset=".79" stop-color="#22ba42"/><stop offset="1" stop-color="#078246"/>
+    </radialGradient>
+    <radialGradient id="tg-sun" cx=".36" cy=".15" r=".9">
+      <stop stop-color="#fff798"/><stop offset=".44" stop-color="#ffdf29"/><stop offset=".8" stop-color="#ffb31b"/><stop offset="1" stop-color="#fa831b"/>
+    </radialGradient>
+    <radialGradient id="tg-orange" cx=".34" cy=".15" r=".88">
+      <stop stop-color="#ffe782"/><stop offset=".37" stop-color="#ffa831"/><stop offset=".79" stop-color="#f97b16"/><stop offset="1" stop-color="#df4914"/>
+    </radialGradient>
+    <linearGradient id="tg-honey" x2="0" y2="1">
+      <stop stop-color="#ffec8a"/><stop offset=".44" stop-color="#ffb126"/><stop offset="1" stop-color="#ee7314"/>
+    </linearGradient>
+    <radialGradient id="tg-tomato" cx=".3" cy=".2" r=".83">
+      <stop stop-color="#ffb482"/><stop offset=".4" stop-color="#ff5f3a"/><stop offset=".8" stop-color="#ff3229"/><stop offset="1" stop-color="#ce2924"/>
+    </radialGradient>
+    <radialGradient id="tg-loam" cx=".38" cy=".11" r=".88">
+      <stop stop-color="#efac64"/><stop offset=".56" stop-color="#c17739"/><stop offset=".86" stop-color="#99521e"/><stop offset="1" stop-color="#7c3d19"/>
+    </radialGradient>
+    <radialGradient id="tg-plum" cx=".34" cy=".16" r=".9">
+      <stop stop-color="#edc5ff"/><stop offset=".46" stop-color="#bc75ff"/><stop offset=".8" stop-color="#9045e6"/><stop offset="1" stop-color="#6527af"/>
+    </radialGradient>
+    <linearGradient id="tg-cream" x2=".15" y2="1">
+      <stop stop-color="#fff"/><stop offset=".69" stop-color="#fff9de"/><stop offset="1" stop-color="#ffe6a1"/>
+    </linearGradient>
+    <g id="tg-sprout">
+      <path d="M50 84Q47 54 65 36" fill="none" stroke="#128d40" stroke-width="13" stroke-linecap="round"/>
+      <path d="M48 75Q46 55 59 42" fill="none" stroke="#6ad636" stroke-width="5" stroke-linecap="round"/>
+      <path d="M51 57Q49 17 11 19Q2 19 4 30Q10 66 51 57Z" fill="url(#tg-leaf)" stroke="#179744" stroke-width="2.3"/>
+      <path d="M46 54Q39 12 87 6Q97 5 96 16Q92 59 46 54Z" fill="url(#tg-grass)" stroke="#38a735" stroke-width="2.3"/>
+      <path d="M50 56Q60 36 78 26M49 56Q34 39 21 36" fill="none" stroke="#168c3b" stroke-width="4.8" stroke-linecap="round" opacity=".62"/>
+      <path d="M56 28Q62 19 73 17M13 27Q22 26 28 29" fill="none" stroke="#fffed5" stroke-width="5" stroke-linecap="round" opacity=".86"/>
+    </g>
+    <g id="tg-flower">
+      <path d="M0-8C-5-21-19-9-10-2C-26 0-15 18-6 9C-5 23 12 17 7 6C20 14 22-5 11-5C18-17 3-20 0-8Z" fill="url(#tg-cream)"/>
+      <circle r="7" fill="url(#tg-sun)"/>
+    </g>
+  </defs>
+
+  <symbol id="tool-water" viewBox="0 0 100 100">
+    <path d="M53 41C45-1 95-3 91 44Q90 58 77 69" fill="none" stroke="#1667be" stroke-width="13"/>
+    <path d="M53 41C45-1 95-3 91 44Q90 58 77 69" fill="none" stroke="url(#tg-blue)" stroke-width="9"/>
+    <path d="M58 18Q64 11 72 12" stroke="#edffff" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M46 62Q31 54 23 32L12 39Q21 78 42 84" fill="url(#tg-blue)" stroke="#1374cc" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M23 43Q29 57 38 62" fill="none" stroke="#a7faff" stroke-width="4" stroke-linecap="round"/>
+    <g transform="rotate(-33 17 33)">
+      <path d="M5 34L10 45Q17 49 24 45L30 34" fill="url(#tg-sun)" stroke="#db7615" stroke-width="2.2"/>
+      <rect x="2" y="24" width="31" height="12" rx="6" fill="url(#tg-honey)" stroke="#d97e18" stroke-width="2"/>
+      <path d="M9 28H21" stroke="#fff6b3" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <path d="M36 39Q26 66 36 85C42 98 75 96 81 85Q90 69 79 39Z" fill="url(#tg-sky)" stroke="#176cca" stroke-width="2.5"/>
+    <ellipse cx="57" cy="40" rx="24" ry="8" fill="#2078cf" stroke="#51dfff" stroke-width="5"/>
+    <path d="M41 51Q37 56 38 65" stroke="white" opacity=".9" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <use href="#tg-flower" transform="translate(60 68) scale(.96)"/>
+  </symbol>
+
+  <symbol id="tool-protect" viewBox="0 0 100 100">
+    <path d="M31 21Q27 33 16 38Q12 40 14 46Q17 50 24 46Q38 40 41 24" fill="url(#tg-orange)" stroke="#d55810" stroke-width="2.5"/>
+    <path d="M19 9H65Q79 9 83 25Q84 32 75 30Q59 27 59 46H42V27Q41 24 20 24Z" fill="url(#tg-sun)" stroke="#e67514" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M39 14H63Q70 14 73 18" fill="none" stroke="#fffbc2" stroke-width="5" stroke-linecap="round"/>
+    <rect x="7" y="6" width="17" height="23" rx="6" fill="url(#tg-orange)" stroke="#d25a13" stroke-width="2.5"/>
+    <path d="M12 13V19" stroke="#fff9b2" stroke-width="4" stroke-linecap="round"/>
+    <path d="M40 45C39 56 21 53 21 76Q21 94 37 95H68Q87 95 83 74Q81 60 62 45Z" fill="url(#tg-mint)" stroke="#0c8d78" stroke-width="2.5"/>
+    <rect x="35" y="35" width="32" height="14" rx="6" fill="url(#tg-honey)" stroke="#dc711a" stroke-width="2.4"/>
+    <path d="M43 40V44M51 40V44M59 40V44" stroke="#cf6018" stroke-width="4" stroke-linecap="round"/>
+    <path d="M29 70Q30 64 37 61" fill="none" stroke="white" stroke-width="5" stroke-linecap="round"/>
+    <path d="M54 55Q67 61 72 60Q73 84 54 89Q35 85 36 60Q43 61 54 55Z" fill="url(#tg-cream)"/>
+    <path d="M45 71L52 78L64 65" fill="none" stroke="#2baf56" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="tool-harvest" viewBox="0 0 100 100">
+    <path d="M17 59C13-7 87-7 83 59" stroke="#ad591f" stroke-width="13" fill="none"/>
+    <path d="M17 57C13-9 87-9 83 57" stroke="url(#tg-honey)" stroke-width="8" fill="none"/>
+    <path d="M30 17Q38 10 48 10" stroke="#fff3b8" stroke-linecap="round" stroke-width="4" fill="none"/>
+    <path d="M45 64C28 50 25 32 40 36C41 14 65 22 61 39C80 36 67 60 57 67Z" fill="url(#tg-leaf)" stroke="#298738" stroke-width="2"/>
+    <path d="M71 34C64 16 71 12 77 25C76 3 94 8 86 23C100 16 99 32 81 37Z" fill="url(#tg-grass)" stroke="#2b9139" stroke-width="2"/>
+    <path d="M52 64Q62 17 83 34Q95 45 63 72Z" fill="url(#tg-orange)" stroke="#d65317" stroke-width="2.5"/>
+    <path d="M66 41L73 45" stroke="#db5f0e" stroke-width="4" stroke-linecap="round"/>
+    <path d="M29 35C3 24 1 60 24 65C52 71 60 27 29 35Z" fill="url(#tg-tomato)" stroke="#c53821" stroke-width="2.2"/>
+    <path d="M28 32Q31 15 23 24L23 31Q2 21 14 34Q3 43 25 37Q37 46 34 36Q48 38 39 32Z" fill="url(#tg-grass)" stroke="#218c41" stroke-width="1.8"/>
+    <path d="M16 49L20 44" stroke="#fff9d9" stroke-width="5" stroke-linecap="round"/>
+    <path d="M9 57L16 83Q19 94 35 94H66Q83 94 85 81L91 57Z" fill="url(#tg-orange)" stroke="#ac511d" stroke-width="2.5"/>
+    <path d="M29 66L32 83M50 66V84M71 66L68 83" stroke="#bb5316" stroke-width="10" stroke-linecap="round"/>
+    <path d="M27 66L30 80M48 66V81M69 66L66 80" stroke="url(#tg-honey)" stroke-width="8" stroke-linecap="round"/>
+    <rect x="3" y="51" width="94" height="17" rx="8.5" fill="url(#tg-honey)" stroke="#b75617" stroke-width="2.5"/>
+    <path d="M12 56H54" stroke="#fff7bc" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="tool-grow" viewBox="0 0 100 100">
+    <path d="M9 79Q11 69 25 70Q29 58 45 63Q58 56 68 68Q79 65 82 75C100 76 98 92 84 93H17Q-1 93 9 79Z" fill="url(#tg-loam)" stroke="#814126" stroke-width="2.5"/>
+    <ellipse cx="49" cy="76" rx="14" ry="5" fill="#753f1c"/>
+    <use href="#tg-sprout" transform="scale(1 .89)"/>
+    <path d="M17 81L21 78M30 71L35 69M66 75L70 76" stroke="#ffd38b" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M32 82L36 83M73 85L77 84" stroke="#733b22" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="utility-notebook" viewBox="0 0 100 100">
+    <g transform="rotate(6 50 50)">
+      <rect x="16" y="10" width="73" height="83" rx="14" fill="url(#tg-blue)" stroke="#17639f" stroke-width="2.6"/>
+      <rect x="16" y="5" width="72" height="81" rx="14" fill="url(#tg-cream)" stroke="#c68232" stroke-width="2.5"/>
+      <path d="M65 5H77V33L71 29L65 33Z" fill="url(#tg-tomato)" stroke="#d43b1d" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M9 23H24M9 43H24M9 63H24" stroke="#1872be" stroke-width="12" stroke-linecap="round"/>
+      <path d="M9 21H24M9 41H24M9 61H24" stroke="#54ceff" stroke-width="7" stroke-linecap="round"/>
+      <path d="M9 20H18M9 40H18M9 60H18" stroke="#cbfbff" stroke-width="3" stroke-linecap="round"/>
+      <path d="M37 69H68" stroke="#d39849" stroke-width="6" stroke-linecap="round"/>
+      <use href="#tg-sprout" transform="translate(27 23) scale(.45)"/>
+    </g>
+  </symbol>
+
+  <symbol id="utility-speak" viewBox="0 0 100 100">
+    <path d="M80 19Q111 50 80 81M69 32Q85 50 69 68" stroke="#157cbd" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M80 17Q110 48 80 79M69 30Q84 48 69 66" stroke="url(#tg-blue)" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path d="M18 34L46 13Q57 6 58 22V79Q58 94 46 87L18 66Z" fill="url(#tg-sun)" stroke="#de6611" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M29 35L46 23" fill="none" stroke="#fffac7" stroke-width="5" stroke-linecap="round"/>
+    <rect x="4" y="31" width="22" height="38" rx="8" fill="url(#tg-orange)" stroke="#d75b18" stroke-width="2.5"/>
+    <path d="M11 45V41Q11 38 16 38" fill="none" stroke="#fffbb9" stroke-width="4" stroke-linecap="round"/>
+    <rect x="47" y="11" width="12" height="78" rx="6" fill="url(#tg-honey)" stroke="#e47714" stroke-width="2"/>
+    <path d="M52 18V33" stroke="#fffbd6" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="reward-star" viewBox="0 0 100 100">
+    <path d="M41 15Q50-1 59 15L69 31L87 34Q103 37 92 51L78 65L80 83Q82 99 66 93L50 85L33 93Q17 99 20 83L22 65L8 51Q-4 37 13 34L31 31Z" fill="#f48a0c" stroke="#d87012" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M41 11Q50-4 59 11L69 29L87 32Q103 35 91 47L77 60L79 79Q81 94 66 87L50 79L34 87Q19 94 21 79L23 60L9 47Q-3 35 13 32L31 29Z" fill="url(#tg-sun)" stroke="#f28f09" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M40 28L46 17Q50 10 54 17M16 40L26 38" fill="none" stroke="#fffde3" stroke-width="6" stroke-linecap="round"/>
+    <path d="M31 81L45 74M68 79Q75 84 73 71" stroke="#ffe959" stroke-width="4" stroke-linecap="round" fill="none"/>
+  </symbol>
+
+  <defs>
+    <path id="tg-gear" fill-rule="evenodd" d="M44 3H56Q60 3 60 8L61 14L68 17L73 13Q77 10 81 14L86 19Q90 23 87 27L83 32L86 39L93 40Q97 40 97 45V55Q97 60 93 60L86 61L83 68L87 73Q90 77 86 81L81 86Q77 90 73 87L68 83L61 86L60 92Q60 97 56 97H44Q40 97 40 92L39 86L32 83L27 87Q23 90 19 86L14 81Q10 77 13 73L17 68L14 61L7 60Q3 60 3 55V45Q3 40 7 40L14 39L17 32L13 27Q10 23 14 19L19 14Q23 10 27 13L32 17L39 14L40 8Q40 3 44 3ZM50 30A20 20 0 1 0 50 70A20 20 0 1 0 50 30Z"/>
+  </defs>
+  <symbol id="settings" viewBox="0 0 100 100">
+    <g transform="scale(1 .94)" stroke-linejoin="round">
+      <use href="#tg-gear" y="6" fill="#1761b6" stroke="#18519e" stroke-width="2.5"/>
+      <use href="#tg-gear" fill="url(#tg-sky)" stroke="#1570b7" stroke-width="2.5"/>
+      <circle cx="50" cy="50" r="21" fill="none" stroke="#147dc5" stroke-width="6"/>
+      <path d="M26 52A24 24 0 0 1 55 26" stroke="#e5ffff" opacity=".86" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M45 9H54M18 24L24 18M9 46V53" stroke="#e4ffff" stroke-width="5" stroke-linecap="round"/>
+      <path d="M35 71Q49 82 67 70" stroke="#80e7ff" stroke-width="4" fill="none" stroke-linecap="round"/>
+    </g>
+  </symbol>
+
+  <symbol id="status-pest" viewBox="0 0 100 100">
+    <g fill="none" stroke-linecap="round" stroke="#54306f">
+      <path d="M39 31Q36 17 24 11M61 31Q64 17 76 11" stroke-width="7"/>
+      <path d="M10 38L21 46M7 63L20 61M14 85L26 76M90 38L79 46M93 63L80 61M86 85L74 76" stroke-width="9"/>
+    </g>
+    <circle cx="23" cy="11" r="8" fill="url(#tg-plum)"/><circle cx="77" cy="11" r="8" fill="url(#tg-plum)"/>
+    <path d="M50 23C6 23 2 94 50 95C98 94 94 23 50 23Z" fill="url(#tg-plum)" stroke="#542389" stroke-width="3"/>
+    <path d="M31 40Q35 34 41 33" stroke="#ffeaff" stroke-linecap="round" stroke-width="6" fill="none"/>
+    <g fill="#321946">
+      <ellipse cx="36" cy="55" rx="5.5" ry="8"/><ellipse cx="64" cy="55" rx="5.5" ry="8"/>
+      <path d="M42 70Q50 64 58 70" fill="none" stroke="#321946" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <circle cx="35" cy="52" r="2" fill="#fff"/><circle cx="63" cy="52" r="2" fill="#fff"/>
+    <circle cx="36" cy="77" r="4" fill="#eaaaed"/><circle cx="64" cy="77" r="4" fill="#eaaaed"/>
+  </symbol>
+
+  <symbol id="status-water" viewBox="0 0 100 100">
+    <path d="M50 4C58 4 88 41 88 60C88 107 12 107 12 60C12 41 42 4 50 4Z" fill="url(#tg-sky)" stroke="#187cd2" stroke-width="3"/>
+    <path d="M27 49Q31 39 42 27" stroke="#fff" opacity=".94" stroke-width="9" stroke-linecap="round" fill="none"/>
+    <circle cx="25" cy="61" r="4" fill="white"/>
+    <path d="M48 85Q68 85 76 68" stroke="#71e7ff" opacity=".84" stroke-width="6" stroke-linecap="round" fill="none"/>
+  </symbol>
+</svg>

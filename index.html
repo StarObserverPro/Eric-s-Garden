@@ -1,196 +1,86 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#f5f0de" />
-  <meta name="description" content="Eric 的秘密菜园 — 种菜、浇水、分菜篮，边玩边练加减乘除。" />
-  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-  <link rel="manifest" href="./site.webmanifest" />
-  <title>Eric 的秘密菜园</title>
-</head>
-<body>
-  <div id="app" class="app-shell">
-    <header class="topbar">
-      <div class="brand-wrap">
-        <div class="brand-mark" data-hud-art="brand-sprout" aria-hidden="true"></div>
-        <div>
-          <div class="eyebrow">ERIC'S SECRET GARDEN</div>
-          <h1>Eric 的秘密菜园</h1>
-        </div>
-      </div>
-
-      <div class="top-actions">
-        <button id="practiceBtn" class="practice-sign" type="button" aria-haspopup="dialog">
-          <span>练口算</span><b></b><span aria-hidden="true">›</span>
-        </button>
-        <button id="speakBtn" class="icon-btn" type="button" aria-label="朗读今天的任务" title="朗读今天的任务"><span data-hud-art="utility-speak"></span></button>
-        <button id="statsBtn" class="pill-btn" type="button"><span data-hud-art="utility-stats"></span> 统计表</button>
-        <button id="resetBtn" class="icon-btn quiet" type="button" aria-label="重新开始" title="重新开始"><span data-hud-art="utility-reset"></span></button>
-      </div>
-    </header>
-
-    <section id="orderHud" class="order-hud" aria-label="今天的菜篮和照料进度"></section>
-
-    <main class="game-layout">
-      <aside class="mission-card" aria-labelledby="missionTitle">
-        <div class="mission-topline">
-          <span id="levelBadge" class="level-badge">第 1 关</span>
-          <span id="weatherBadge" class="weather-badge">☀️ 晴朗</span>
-        </div>
-        <div class="mission-progress-row">
-          <span id="levelProgress">0 / 10</span>
-          <div class="progress-track" aria-hidden="true"><div id="progressFill" class="progress-fill"></div></div>
-        </div>
-        <p class="eyebrow mission-label">TODAY'S JOB · 今天的任务</p>
-        <h2 id="missionTitle">先把今天的种子播下去</h2>
-        <p id="missionHint" class="mission-hint">按下面的“播种 / 长大”，菜地会先自动播下这一关需要的种子。</p>
-        <div id="targetList" class="target-list" aria-label="本关目标"></div>
-        <div class="status-strip" aria-label="照料状态">
-          <span id="waterStatus"><span data-hud-art="status-water"></span> 浇水 0/0</span>
-          <span id="sprayStatus"><span data-hud-art="status-protected"></span> 虫害 0</span>
-          <span id="growthStatus"><span data-hud-art="status-grow"></span> 生长 0/4</span>
-        </div>
-      </aside>
-
-      <section id="gardenStage" class="garden-stage" aria-label="可旋转、缩放和点击照料的秘密菜园">
-        <canvas id="gardenCanvas2d" class="garden-canvas is-active" role="img" aria-label="秘密菜园兼容画面"></canvas>
-        <canvas id="gardenCanvasGpu" class="garden-canvas" role="img" aria-label="秘密菜园 WebGPU 画面" aria-hidden="true"></canvas>
-        <div id="cropOverlay" class="crop-overlay" aria-hidden="true"></div>
-
-        <details class="render-panel">
-          <summary>
-            <span id="rendererIndicator" class="renderer-indicator" data-status="starting" aria-hidden="true"></span>
-            <span id="rendererName">Canvas 2D</span>
-            <small>画面</small>
-          </summary>
-          <div class="render-panel-body">
-            <p id="rendererMessage" class="renderer-message">正在检查这台设备的 WebGPU。</p>
-            <label>
-              <span>渲染路径</span>
-              <select id="rendererPreference">
-                <option value="auto">自动 · 优先 vgpu</option>
-                <option value="canvas">兼容 Canvas</option>
-              </select>
-            </label>
-            <label>
-              <span>草花数量</span>
-              <select id="instanceTier">
-                <option value="500">500 · 轻量</option>
-                <option value="1500">1,500 · 标准</option>
-                <option value="4000">4,000 · 压力档</option>
-              </select>
-            </label>
-            <label>
-              <span>最高 DPR</span>
-              <select id="dprTier">
-                <option value="1">1.0 · 省电</option>
-                <option value="1.5">1.5 · 标准</option>
-                <option value="2">2.0 · 清晰</option>
-              </select>
-            </label>
-            <div class="diagnostic-grid" aria-label="渲染诊断">
-              <div><b id="diagFps">—</b><span>FPS</span></div>
-              <div><b id="diagFrame">—</b><span>CPU frame</span></div>
-              <div><b id="diagDraws">1</b><span>draws</span></div>
-              <div><b id="diagInstances">112</b><span>instances</span></div>
-              <div><b id="diagPasses">1</b><span>passes</span></div>
-              <div><b id="diagResources">1</b><span>resources</span></div>
-              <div><b id="diagDpr">1.0</b><span>DPR</span></div>
-            </div>
-            <p class="render-note">本轮只升级土壤、边缘和天气；蔬菜仍使用原有兼容标记。</p>
-            <button id="retryRendererBtn" class="render-retry" type="button">重新检查 WebGPU</button>
-          </div>
-        </details>
-
-        <div class="stage-corner stage-corner-left">
-          <span><span data-hud-art="gesture-rotate"></span> 拖动转一转</span>
-          <span><span data-hud-art="gesture-zoom"></span> 双指缩放</span>
-        </div>
-        <div id="toast" class="toast" role="status" aria-live="polite"></div>
-      </section>
-
-      <aside class="notebook-card">
-        <div class="notebook-heading">
-          <div>
-            <p class="eyebrow">GARDEN NOTE · 菜园小本本</p>
-            <h2>今天发生了什么？</h2>
-          </div>
-          <span id="starCount" class="star-count"><span data-hud-art="reward-star"></span> 0</span>
-        </div>
-        <div id="eventLog" class="event-log"></div>
-        <div class="unlock-box">
-          <span id="unlockIcon" data-hud-art="utility-lock"></span>
-          <div>
-            <strong id="unlockTitle">菜地成长计划</strong>
-            <p id="unlockText">再过 2 关解锁生菜</p>
-          </div>
-        </div>
-      </aside>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#85d6ff" />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <title>Eric 的秘密菜园</title>
+  </head>
+  <body>
+    <main id="gardenStage" aria-label="秘密菜园，拖动空地旋转，双指或滚轮缩放">
+      <canvas id="gardenCanvas" aria-hidden="true"></canvas>
+      <canvas id="flatCanvas" aria-hidden="true" hidden></canvas>
+      <div id="plots" role="group" aria-label="十二块菜地"></div>
+      <div id="loading">小菜园正在发芽…</div>
     </main>
-
-    <section class="control-deck" aria-label="菜园工具">
-      <div class="tool-group" role="group" aria-label="照料工具">
-        <button class="tool-btn active" data-tool="harvest" type="button"><span data-hud-art="tool-harvest"></span><b>收菜</b><small>Harvest</small></button>
-        <button class="tool-btn" data-tool="water" type="button"><span data-hud-art="tool-water"></span><b>浇水</b><small>Water</small></button>
-        <button class="tool-btn" data-tool="spray" type="button"><span data-hud-art="tool-protect"></span><b>喷药</b><small>Protect</small></button>
-      </div>
-      <button id="growBtn" class="grow-btn" type="button">
-        <span id="growIcon" data-hud-art="tool-grow"></span>
-        <span>
-          <b id="growLabel">播种</b>
-          <small id="growSubLabel">按一下开始今天的菜园</small>
-        </span>
-      </button>
+    <header>
+      <h1 aria-label="Eric 的秘密菜园">
+        <span class="word"><i>E</i><i>r</i><i>i</i><i>c</i></span
+        ><span class="title">的秘密菜园</span>
+      </h1>
+      <nav aria-label="我的菜园">
+        <span class="pill"><span data-icon="reward-star"></span><b id="stars">0</b></span>
+        <button id="speakBtn" class="bubble" aria-label="听听看" title="听听这一关">
+          <span data-icon="utility-speak"></span>
+        </button>
+        <button id="statsBtn" class="bubble" aria-label="收菜统计" title="收菜统计">
+          <span data-icon="utility-notebook"></span>
+        </button>
+        <button id="settingsBtn" class="bubble" aria-label="菜园设置" title="菜园设置">
+          <span data-icon="settings"></span>
+        </button>
+      </nav>
+    </header>
+    <section class="order" aria-label="这一关的收菜目标">
+      <h2 id="levelBadge"></h2>
+      <div class="goal"><span>收菜目标</span><strong id="progress"></strong></div>
+      <div class="bar"><div id="fill"></div></div>
+      <div id="orderList"></div>
     </section>
-  </div>
-
-  <dialog id="statsDialog" class="dialog-card">
-    <form method="dialog" class="dialog-shell">
-      <div class="dialog-head">
-        <div>
-          <p class="eyebrow">HARVEST RECORD</p>
-          <h2>我的蔬菜统计表</h2>
+    <div class="play-controls">
+      <button id="practiceBtn">
+        <span class="math-note">菜园口算</span><b></b><span class="go">去答题 <i>›</i></span>
+      </button>
+      <div id="guide"><span id="message" role="status"></span></div>
+      <footer>
+        <div id="tools" role="group" aria-label="照料工具">
+          <button data-tool="water"><span data-icon="tool-water"></span>浇水</button>
+          <button data-tool="spray"><span data-icon="tool-protect"></span>赶虫</button>
+          <button data-tool="harvest"><span data-icon="tool-harvest"></span>收菜</button>
         </div>
-        <button class="icon-btn" value="close" aria-label="关闭统计表">×</button>
-      </div>
-      <div id="statsSummary" class="stats-summary"></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>蔬菜</th><th>已摘</th><th>本关目标</th><th>还差</th></tr></thead>
-          <tbody id="statsBody"></tbody>
-          <tfoot id="statsFoot"></tfoot>
-        </table>
-      </div>
-      <button id="statsPractice" class="practice-link" type="button">用这张表练口算</button>
-      <button id="questionBtn" class="secondary-btn" type="button"><span data-hud-art="learning-hint"></span> 看表格想一想</button>
-      <div id="questionBox" class="question-box" hidden></div>
-    </form>
-  </dialog>
-
-  <dialog id="levelDialog" class="dialog-card celebration-dialog arithmetic-dialog" aria-labelledby="completeTitle">
-    <form method="dialog" class="dialog-shell">
-      <button class="arithmetic-close" type="submit" value="close" aria-label="回到菜园，保留分篮进度">×</button>
-      <div class="celebration-icon" data-hud-art="reward-star"></div>
-      <p class="eyebrow">LEVEL COMPLETE</p>
-      <h2 id="completeTitle">这一篮收好啦！</h2>
-      <p id="completeText">你完成了今天的菜园任务。</p>
-      <div id="levelReward" class="reward-row"></div>
-      <div id="levelQuestion" class="level-question"></div>
-      <button id="harvestPractice" class="practice-link" type="button">用这篮菜练口算</button>
-      <button id="nextLevelBtn" class="primary-btn" type="button">下一关 →</button>
-    </form>
-  </dialog>
-
-  <dialog id="practiceDialog" aria-labelledby="practiceTitle">
-    <div class="practice-head">
-      <h2 id="practiceTitle"><span data-hud-art="brand-sprout"></span>菜园口算</h2>
-      <button type="button" id="choosePractice">选题</button>
-      <button type="button" id="closePractice" aria-label="关闭口算">×</button>
+        <button id="growBtn"><span data-icon="tool-grow"></span><b id="growLabel">播种</b></button>
+      </footer>
     </div>
-    <div id="practicePage"></div>
-  </dialog>
-
-  <script type="module" src="/src/ui/portrait-mobile.ts"></script>
-</body>
+    <button id="viewBtn" class="bubble" title="回到正面" aria-label="回到正面">
+      <svg
+        viewBox="0 0 28 28"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M12 6 7 10l5 4M8 10c9-2 17 1 17 6 0 7-22 8-22 0" />
+      </svg>
+    </button>
+    <dialog id="settingsDialog">
+      <form method="dialog">
+        <button class="bubble" aria-label="关闭设置">×</button>
+        <h2>我的菜园</h2>
+        <p id="weather"></p>
+        <p>拖动草地转一转，双指或滚轮拉近看。选好水壶，沿着菜苗划过去，就能一口气浇好几块地。</p>
+        <label><input id="silent" type="checkbox" /> 开启音效</label>
+        <label><input id="simple" type="checkbox" /> 使用兼容画面</label>
+        <small id="renderInfo"></small>
+        <details>
+          <summary>菜园日记</summary>
+          <ul id="journal"></ul>
+        </details>
+        <button type="button" id="resetBtn">重新开始</button>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>
