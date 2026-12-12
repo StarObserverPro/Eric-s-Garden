@@ -40,7 +40,13 @@ def controls(page):
     def bounds(selector):
         return page.locator(selector).bounding_box()
 
-    tray, action = bounds("#tools"), bounds("#growBtn")
+    # Measure the layout box, excluding the temporary scale on a pressed button.
+    tray = bounds("#tools")
+    action = page.locator("#growBtn").evaluate("""button => {
+        const parent = button.offsetParent.getBoundingClientRect();
+        return {x: parent.left + button.offsetLeft, y: parent.top + button.offsetTop,
+                width: button.offsetWidth, height: button.offsetHeight};
+    }""")
     assert abs(tray["y"] - action["y"]) < 1
     assert abs(tray["height"] - action["height"]) < 1
     if page.viewport_size["width"] < 500:
@@ -54,10 +60,8 @@ def controls(page):
 def harvest(page, click, level):
     before = controls(page)
     click("#growBtn")
-    page.mouse.move(0, 0)
-    page.wait_for_function("""() => document.querySelector('#growBtn')
-        .getAnimations().every(a => a.playState !== 'running')""")
-    assert controls(page) == before, "Changing the action label moved the toolbar"
+    after = controls(page)
+    assert after == before, (level, before, after)
     for stage in range(1, 4):
         state = saved(page)
         assert state["round"] == stage and state["level"] == level

@@ -646,6 +646,7 @@ details {
     left: var(--edge);
     right: var(--edge);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: min(4.8vw, 24px);
     justify-items: center;
     pointer-events: none;
@@ -703,7 +704,8 @@ details {
     font-size: min(4vw, 20px);
   }
   footer {
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 35%;
     gap: 2.4vw;
   }
   #tools {
@@ -711,10 +713,11 @@ details {
     gap: 0;
     border-radius: 6vw;
     border-width: 3px;
-    flex: auto;
+    min-width: 0;
   }
   #tools button {
     flex: 1 1 0;
+    min-width: 0;
     height: var(--tray);
     font-size: min(3.9vw, 19px);
     border-radius: 4.5vw;
@@ -722,7 +725,8 @@ details {
   #growBtn {
     font-size: min(5.5vw, 26px);
     border-width: 3px;
-    width: 35%;
+    min-width: 0;
+    width: 100%;
     height: calc(var(--tray) + 10px);
     border-radius: 6vw;
     padding: 0 0.25em 0 0.12em;
