@@ -1,3 +1,4 @@
+import { fillPrompt } from "./prompt";
 import {
   CROPS, LEVELS, basketOrder, sharingProgress, type GameState,
 } from "../game/model";
@@ -43,7 +44,9 @@ export function renderArithmeticCompletion(
   } else {
     const section = node("section", "sharing-game");
     section.setAttribute("aria-label", "把收获平均分到篮子里");
-    section.append(node("h3", "sharing-title", `分到 ${view.baskets.length} 个篮子，每篮一样多`));
+    const title = node("h3", "sharing-title");
+    fillPrompt(title, `Share ${view.tokens.length} items equally among ${view.baskets.length} baskets. How many go in each?`);
+    section.append(title);
 
     const pool = node("div", "sharing-pool");
     pool.append(node("b", "sharing-pool-count", `还没分：${view.unassigned.length} 棵`));

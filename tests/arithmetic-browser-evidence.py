@@ -1,5 +1,5 @@
 """Play five levels without WebGL. Only ordinary controls can change a save."""
-from browser_support import check_frame, check_dialog, check_targets, chromium, ready, saved, session
+from browser_support import BOOK, check_frame, check_dialog, check_targets, chromium, ready, saved, session
 
 EXPECTED = ["tomato", "corn", "lettuce", "2", "6"]
 EQUATIONS = ["4 > 3", "3 > 2", "1 + 1 + 1 + 1 = 4", "3 − 1 = 2", "3 + 3 = 6"]
@@ -12,6 +12,14 @@ TARGETS = [
 ]
 
 
+def dismiss_reward(page, click):
+    total = saved(page, BOOK)["flowers"]
+    if total % 10 == 0:
+        assert str(total) in page.locator("#flowerTitle").inner_text()
+        click("#flowerDialog button")
+    assert page.locator("#flowerDialog").is_hidden()
+
+
 def question(page, click, level, source):
     original = saved(page)
     click("#statsBtn")
@@ -19,6 +27,7 @@ def question(page, click, level, source):
     check_dialog(page, "#statsDialog")
     box = page.locator("#questionBox")
     assert box.get_attribute("data-source") == source
+    assert box.locator('.question-title[lang="en"]').count() == 1
     refs = box.locator(".question-reference").evaluate_all(
         "els => els.map(el => [el.dataset.crop, Number(el.dataset.count)])")
     assert refs and all(TARGETS[level][crop] == count for crop, count in refs)
@@ -28,6 +37,7 @@ def question(page, click, level, source):
     click(f'#questionBox [data-answer="{wrong}"]')
     assert box.locator(".math-equation").count() == 0
     click(f'#questionBox [data-answer="{EXPECTED[level]}"]')
+    dismiss_reward(page, click)
     assert box.locator(".math-equation").get_attribute("aria-label") == EQUATIONS[level]
     assert box.locator(".question-reference").count() == len(refs)
     click(".question-return")
@@ -58,6 +68,7 @@ def controls(page):
 
 
 def harvest(page, click, level):
+    assert not page.locator("#plots button.ripe").count()
     before = controls(page)
     click("#growBtn")
     after = controls(page)
@@ -80,17 +91,36 @@ def harvest(page, click, level):
                 click(f'button[data-plot="{i}"]')
                 plot = saved(page)["plots"][i]
                 assert plot["watered"] if tool == "water" else not plot["pest"], (tool, i)
+        assert page.locator("#growBtn").get_attribute("data-step") == "grow"
         click("#growBtn")
 
     state = saved(page)
     assert state["round"] == 4
     click('[data-tool="harvest"]')
     indices = [p["index"] for p in state["plots"] if p["crop"]]
+    assert page.locator("#plots button.ripe").count() == len(indices)
     check_targets(page, indices)
     for count, i in enumerate(indices, 1):
         click(f'button[data-plot="{i}"]')
         state = saved(page)
         assert state["plots"][i]["harvested"] and sum(state["harvested"].values()) == count
+        assert page.locator("#plots button.ripe").count() == len(indices) - count
+        if level and count == 4:
+            sign = page.locator("#practiceBtn.story")
+            assert sorted(map(int, sign.locator("mark").all_text_contents())) == [count, len(indices)]
+            assert "还差" not in page.locator("#message").inner_text()
+            check_targets(page, indices[count:])
+            click("#practiceBtn")
+            check_dialog(page, "#practiceDialog")
+            assert not page.locator(".practice-equation").count()
+            assert page.locator(".practice-task").inner_text() == sign.locator("b").text_content()
+            click(".practice-hint")
+            assert page.locator(".practice-equation").get_attribute("aria-label") == f"{len(indices)} − {count} = ?"
+            click(f'.practice-choice:text-is("{len(indices) - count}")')
+            dismiss_reward(page, click)
+            click(".practice-next")
+            page.locator("#practiceDialog").wait_for(state="hidden")
+            assert saved(page) == state
     assert state["harvested"] == TARGETS[level]
     assert state["stars"] == (level + 1) * 3
     page.locator("#levelDialog[open]").wait_for()
@@ -118,6 +148,7 @@ def share(page, click, level):
     check_tokens(page, total)
     click('[data-focus-key="take-0"]')
     click(f'[data-focus-key="put-{baskets - 1}"]')
+    dismiss_reward(page, click)
     check_tokens(page, total)
     check_dialog(page, "#levelDialog")
     assert page.locator('.sharing-result[data-equal="true"]').is_visible()
@@ -137,9 +168,12 @@ def share(page, click, level):
     partial = saved(page)
     click("#harvestPractice")
     check_dialog(page, "#practiceDialog")
-    assert page.locator(".practice-equation").get_attribute("aria-label") == f"{total} ÷ {baskets} = ?"
+    if level:
+        assert not page.locator(".practice-equation").count()
     click(".practice-hint")
+    assert page.locator(".practice-equation").get_attribute("aria-label") == f"{total} ÷ {baskets} = ?"
     click(f'.practice-choice:text-is("{each}")')
+    dismiss_reward(page, click)
     click("#closePractice")
     page.locator("#levelDialog[open]").wait_for()
     assert saved(page) == partial

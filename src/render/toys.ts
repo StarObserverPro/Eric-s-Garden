@@ -1,3 +1,4 @@
+import { seedling } from "./planting";
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, Vector3,
@@ -253,12 +254,11 @@ export function makeToy(crop: CropId, stage: number): Group {
   const root = new Group(), film = new Film();
   root.name = crop;
   if (stage <= 2) {
-    const tall = stage === 2, y = tall ? .397 : .238;
-    stem(film, 0, y + .05, .063, 0);
-    for (const s of [-1, 1]) {
-      leaf(film, s < 0 ? 0x62c52a : 0xa1de2c, s * 1.48, y, tall ? .62 : .44,
-        .244 + s * .05, .082, tall ? .29 : .20, tall ? .133 : .101);
-      if (tall) leaf(film, s < 0 ? 0x42b443 : 0x7ad92a, s * 2.59 + .16, y, .493, .36, .042, .19, .105);
+    const { top, leaves } = seedling(crop, stage === 2);
+    stem(film, 0, top + .05, .06, 0);
+    for (const l of leaves) {
+      leaf(film, l.color, l.angle, l.base, l.reach, l.rise, .05, l.width,
+        Math.min(.11, l.width * .5), crop === "lettuce" ? .1 : 0);
     }
   } else {
     const skin = inflate(film, crop);

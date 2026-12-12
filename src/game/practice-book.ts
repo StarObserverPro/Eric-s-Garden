@@ -4,12 +4,15 @@ import type { StorageLike } from "./model";
 
 export const BOOK_KEY = "eric-garden-practice-v1";
 const MAX_REVIEW = 24;
+export const REWARD_INTERVAL = 10;
 interface Tally { solved: number; first: number }
 export interface PracticeBook {
   settings: Settings;
   tally: Record<Operator, Tally>;
   review: Fact[];
+  // v1 stored one flower per solved exercise. Keep the existing total on upgrade.
   flowers: number;
+  credited: string[];
 }
 
 export function emptyBook(): PracticeBook {
@@ -17,7 +20,7 @@ export function emptyBook(): PracticeBook {
   return {
     settings: { range: "garden", focus: "all", input: "choice" },
     tally: { "+": tally(), "−": tally(), "×": tally(), "÷": tally() },
-    review: [], flowers: 0,
+    review: [], flowers: 0, credited: [],
   };
 }
 
@@ -56,6 +59,10 @@ export function loadBook(storage: StorageLike): PracticeBook {
     if (typeof settings?.focus === "string" && Object.hasOwn(focusGroups, settings.focus)) book.settings.focus = settings.focus;
     if (settings?.input === "keypad") book.settings.input = "keypad";
     book.flowers = count(data.flowers);
+    if (Array.isArray(data.credited)) {
+      book.credited = [...new Set(data.credited.filter(key => typeof key === "string" &&
+        /^(?:table-[0-4]-(?:target|collected)|share-[0-4]|pick-[1-4]-(?:[1-9]|1[01]))$/.test(key)))];
+    }
     for (const op of operators) {
       const solved = count(data.tally?.[op]?.solved);
       book.tally[op] = { solved, first: Math.min(solved, count(data.tally?.[op]?.first)) };
@@ -79,13 +86,25 @@ export function flagForReview(book: PracticeBook, { a, op, b, first }: Fact): vo
   if (book.review.length > MAX_REVIEW) book.review.shift();
 }
 
-export function recordSolution(book: PracticeBook, fact: Fact, independent: boolean): void {
+// Fixed garden activities can be reopened. A fresh drill is a new attempt.
+export function creditAnswer(book: PracticeBook, fixedId?: string): boolean {
+  if (fixedId) {
+    if (book.credited.includes(fixedId)) return false;
+    book.credited.push(fixedId);
+  }
+  book.flowers++;
+  return book.flowers % REWARD_INTERVAL === 0;
+}
+
+export function recordSolution(book: PracticeBook, fact: Fact, independent: boolean, fixedId?: string): boolean {
+  if (fixedId && book.credited.includes(fixedId)) return false;
   const tally = book.tally[fact.op];
   tally.solved++;
   if (independent) {
     tally.first++;
     book.review = book.review.filter(old => factKey(old) !== factKey(fact));
   } else flagForReview(book, fact);
+  return creditAnswer(book, fixedId);
 }
 
 export function reviewQuestions(book: PracticeBook, random = Math.random) {

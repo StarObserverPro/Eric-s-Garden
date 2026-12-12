@@ -132,6 +132,7 @@ export function explanation(p: Problem): string {
   const { a, op, b } = p;
   const n = answer(p);
   if (p.first) return `第二步算对了，${a} ${op} ${b} = ${n}。`;
+  if (p.source === "正在收菜") return `已经摘了 ${b} 棵，还要摘 ${n} 棵。${b} + ${n} = ${a}。`;
   if (p.scene === "water") return `浇过 ${b} 块，还剩 ${n} 块。合起来正好是 ${a} 块地。`;
   if (p.scene === "compare") return n ? `配成 ${b} 对，多出 ${n} 棵。` : "一棵配一棵，刚好一样多，所以相差 0 棵。";
   switch (op) {

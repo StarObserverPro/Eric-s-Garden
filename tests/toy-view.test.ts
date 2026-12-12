@@ -1,6 +1,7 @@
 import { Box3, BufferGeometry, Mesh, Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 import { blankState, CROPS, LEVELS, MAX_STAGE, plant, type CropId } from "../src/game/model";
+import { seedling } from "../src/render/planting";
 import { makeToy } from "../src/render/toys";
 import { bed, viewport, visiblePlots } from "../src/render/view";
 
@@ -14,14 +15,22 @@ describe("toy garden projection", () => {
       expect(preview).toHaveLength(12);
       const counts: Partial<Record<CropId, number>> = {};
       for (const { crop, stage } of preview) {
-        expect(stage).toBe(crop ? MAX_STAGE : 0);
+        expect(stage).toBe(0);
         if (crop) counts[crop] = (counts[crop] ?? 0) + 1;
       }
       expect(counts).toEqual(targets);
       plant(state);
       expect(visiblePlots(state)).toEqual(state.plots);
       expect(state.plots.map(p => p.crop)).toEqual(preview.map(p => p.crop));
-      expect(preview[0]?.stage).toBe(MAX_STAGE);
+      expect(preview[0]?.stage).toBe(0);
+    }
+  });
+
+  test("every crop has a different leaf silhouette, independent of color", () => {
+    for (const tall of [false, true]) {
+      const forms = Object.keys(CROPS).map(crop => seedling(crop as CropId, tall).leaves
+        .map(l => [l.angle, l.base, l.width, l.reach, l.rise]));
+      expect(new Set(forms.map(form => JSON.stringify(form))).size).toBe(6);
     }
   });
 

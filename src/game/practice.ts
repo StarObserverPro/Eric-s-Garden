@@ -1,5 +1,6 @@
 import { countCare } from "./arithmetic";
-import { basketOrder, CROPS, MAX_STAGE, sharingProgress, type CropId, type GameState } from "./model";
+import { amount } from "./english";
+import { basketOrder, MAX_STAGE, sharingProgress, type CropId, type GameState } from "./model";
 
 export const operators = ["+", "−", "×", "÷"] as const;
 export type Operator = typeof operators[number];
@@ -63,8 +64,20 @@ export function withChoices(problem: Problem, random: Random = Math.random, max 
   return { ...problem, choices: shuffle([correct, ...others.slice(0, 3)], random) };
 }
 
-/** Snapshot the quantities in play, never the lifetime column. Incomplete
- * orders may be split on paper, but the wording always calls that a plan. */
+// Freeze the two real counts for the duration of a single picking question.
+export function pickingProblem(state: GameState): Problem | undefined {
+  const { target: a, collected: b, complete } = basketOrder(state);
+  if (complete || !b) return;
+  const prompts = [
+    `Pick ${a} vegetables. You have ${b}. How many more do you need?`,
+    `Mom needs ${a} veggies for soup. I picked ${b}. How many more do I need?`,
+    `I packed ${b} veggies for our picnic. We need ${a}. How many more should I pack?`,
+    `A shop wants ${a} veggies. I have ${b} in my basket. How many more should I pick?`,
+    `I have ${b} snacks. I need ${a} for my team. How many more do I need?`,
+  ];
+  return { a, op: "−", b, source: "正在收菜", prompt: prompts[state.level]! };
+}
+
 function gardenPool(state: GameState): Problem[] {
   const order = basketOrder(state);
   const care = countCare(state.plots, MAX_STAGE);
@@ -74,15 +87,15 @@ function gardenPool(state: GameState): Problem[] {
   if (order.complete && share.each) {
     const b = share.baskets.length;
     pool.push({ a: order.collected, op: "÷", b, source: "收菜分篮",
-      prompt: `刚摘了 ${order.collected} 棵菜，平均分到 ${b} 篮。每篮几棵？` });
+      prompt: `Share ${order.collected} items equally among ${b} baskets. How many go in each?` });
     if (share.equal) pool.push({ a: b, op: "×", b: share.each, source: "分好的菜篮",
-      prompt: `${b} 篮菜，每篮 ${share.each} 棵。一共有几棵？` });
-  } else if (order.collected) {
-    pool.push({ a: order.target, op: "−", b: order.collected, source: "正在收菜",
-      prompt: `要摘 ${order.target} 棵，已经摘了 ${order.collected} 棵。还差几棵？` });
+      prompt: `I have ${b} baskets with ${share.each} items in each. How many items in all?` });
+  } else if (order.collected && state.level === 0) {
+    // Later levels have a separate, one-off card for each picking count.
+    pool.push(pickingProblem(state)!);
   } else if (care.watered) {
     pool.push({ a: care.total, op: "−", b: care.watered, source: "这轮浇水", scene: "water",
-      prompt: `共 ${care.total} 块地，浇好了 ${care.watered} 块。还有几块没浇？` });
+      prompt: `I watered ${care.watered} of my ${care.total} plots. How many still need water?` });
   }
 
   const rows = [0, 4, 8].filter(start =>
@@ -91,12 +104,12 @@ function gardenPool(state: GameState): Problem[] {
       return plot?.crop && !plot.harvested;
     }));
   if (rows.length > 1) pool.push({ a: rows.length, op: "×", b: 4, scene: "rows", source: "看看菜地",
-    prompt: `只数种满的 ${rows.length} 排，每排 4 棵。共几棵？` });
+    prompt: `There are ${rows.length} full rows of 4 plants each. How many plants are in the full rows?` });
 
   for (const line of order.lines) {
     if (!order.complete && line.collected && line.remaining) {
       pool.push({ a: line.target, op: "−", b: line.collected, source: "正在收菜", crop: line.crop,
-        prompt: `要摘 ${line.target} 棵${CROPS[line.crop][0]}，已摘 ${line.collected} 棵。还差几棵？` });
+        prompt: `I need ${amount(line.target, line.crop)} for lunch. I have ${line.collected}. How many more do I need?` });
     }
   }
   for (let i = 0; i < order.lines.length; i++) {
@@ -104,12 +117,12 @@ function gardenPool(state: GameState): Problem[] {
       const left = order.lines[i]!;
       const a = order.complete ? left.collected : left.target;
       const b = order.complete ? line.collected : line.target;
-      const l = CROPS[left.crop][0], r = CROPS[line.crop][0];
+      const l = amount(a, left.crop), r = amount(b, line.crop);
       pool.push({ a, op: "+", b, source: label, crop: left.crop, second: line.crop,
-        prompt: `${a} 棵${l}和 ${b} 棵${r}，合起来有几棵？` });
+        prompt: `I picked ${l} and ${r}. How many did I pick in all?` });
       pool.push({ a: Math.max(a, b), op: "−", b: Math.min(a, b), source: label, scene: "compare",
         crop: a >= b ? left.crop : line.crop, second: a >= b ? line.crop : left.crop,
-        prompt: `${a} 棵${l}和 ${b} 棵${r}，相差几棵？` });
+        prompt: `I picked ${l} and ${r}. What is the difference between the two counts?` });
     }
   }
 
@@ -118,20 +131,19 @@ function gardenPool(state: GameState): Problem[] {
   for (const { crop, target, collected } of order.lines) {
     const n = order.complete ? collected : target;
     pool.push({ a: order.target, op: "−", b: n, source: label, crop, scene: "other",
-      prompt: `一共 ${order.target} 棵菜，${CROPS[crop][0]}有 ${n} 棵。其他菜有几棵？` });
+      prompt: `I grew ${order.target} plants, including ${n} ${crop} ${n === 1 ? "plant" : "plants"}. How many are other kinds?` });
     pool.push({ a: n, op: "+", b: order.target - n, source: label, crop, scene: "other",
-      prompt: `${CROPS[crop][0]}有 ${n} 棵，其他菜有 ${order.target - n} 棵。一共几棵？` });
+      prompt: `I grew ${n} ${crop} ${n === 1 ? "plant" : "plants"} and ${order.target - n} other plants. How many plants in all?` });
   }
   // Prefix totals let Eric combine real groups even on the 2,2,2,2,4 level.
   let subtotal = 0;
   for (const [i, line] of order.lines.entries()) {
     const n = order.complete ? line.collected : line.target;
     if (i >= 2) {
-      const name = CROPS[line.crop][0];
       pool.push({ a: subtotal, op: "+", b: n, source: label, second: line.crop,
-        prompt: `前 ${i} 种菜有 ${subtotal} 棵，再算上 ${n} 棵${name}。共几棵？` });
+        prompt: `I have ${subtotal} items in my basket. I add ${amount(n, line.crop)}. How many items are there now?` });
       pool.push({ a: order.target, op: "−", b: subtotal, source: label,
-        prompt: `共有 ${order.target} 棵菜，前 ${i} 种有 ${subtotal} 棵。其余有几棵？` });
+        prompt: `I need ${order.target} plants. I have ${subtotal} so far. How many more do I need?` });
     }
     subtotal += n;
   }
@@ -141,9 +153,9 @@ function gardenPool(state: GameState): Problem[] {
       const each = total / baskets;
       const source = order.complete ? "试着分篮" : "计划分篮";
       pool.push({ a: baskets, op: "×", b: each, source,
-        prompt: `想装 ${baskets} 篮，每篮放 ${each} 棵菜。要准备几棵？` });
+        prompt: `We want ${baskets} baskets with ${each} items in each. How many items do we need?` });
       pool.push({ a: total, op: "÷", b: baskets, source,
-        prompt: `${order.complete ? "取出" : "准备好"} ${total} 棵菜，平均装进 ${baskets} 个篮子。每篮几棵？` });
+        prompt: `Share ${total} items equally among ${baskets} baskets. How many go in each?` });
     }
   }
   return pool;
@@ -154,11 +166,11 @@ export function twoStepProblem(fact: Fact, source: string): Problem {
   if (!first) throw Error("Missing first calculation");
   const x = first.a, y = first.b;
   let prompt: string;
-  if (op === "÷") prompt = `先摘 ${x} 棵菜，再摘 ${y} 棵。平均装进 ${b} 篮，每篮几棵？`;
-  else if (op === "×") prompt = `每排种 ${x} 棵菜，每排摘走 ${y} 棵。${b} 排一共还剩几棵？`;
-  else if (op === "−") prompt = `有 ${a} 棵菜，装了 ${x} 篮，每篮 ${y} 棵。还剩几棵？`;
-  else if (first.op === "÷") prompt = `我有 ${a} 棵菜。另把 ${x} 棵平分成 ${y} 份。我再拿一份，共有几棵？`;
-  else prompt = `桌上有 ${a} 棵菜，又搬来 ${x} 篮，每篮 ${y} 棵。共有几棵？`;
+  if (op === "÷") prompt = `I pick ${amount(x, "carrot")}, then ${y} more. I split them equally into ${b} bags. How many in each?`;
+  else if (op === "×") prompt = `Each row has ${amount(x, "carrot")}. I pick ${y} from each row. How many are left in ${b} rows?`;
+  else if (op === "−") prompt = `I have ${amount(a, "tomato")}. I fill ${x} bags with ${y} in each. How many are left?`;
+  else if (first.op === "÷") prompt = `I have ${amount(a, "carrot")}. ${y} of us share ${x} more equally. How many do I have now?`;
+  else prompt = `I have ${amount(a, "carrot")}. Mom gives me ${x} bags with ${y} carrots each. How many do I have now?`;
   return { ...fact, prompt, source };
 }
 
@@ -185,12 +197,11 @@ function twoSteps(state: GameState, range: Range, random: Random): Question[] {
 
 export function extraProblem(fact: Fact, source: string, crop: CropId = "tomato"): Problem {
   const { a, op, b } = fact;
-  const name = CROPS[crop][0];
   const prompt = {
-    "+": `先摘 ${a} 棵${name}，再摘 ${b} 棵。共摘了几棵？`,
-    "−": `有 ${a} 棵${name}，送出 ${b} 棵。还剩几棵？`,
-    "×": `种 ${a} 排${name}，每排 ${b} 棵。共种几棵？`,
-    "÷": `把 ${a} 棵${name}平均分到 ${b} 个篮子里。每篮几棵？`,
+    "+": `I picked ${amount(a, crop)} and then ${b} more. How many did I pick in all?`,
+    "−": `I had ${amount(a, crop)}. I gave away ${b}. How many do I have left?`,
+    "×": `I planted ${a} rows of ${crop} plants with ${b} in each row. How many plants in all?`,
+    "÷": `I put ${amount(a, crop)} into ${b} equal groups. How many are in each group?`,
   }[op];
   return { a, op, b, source, crop, prompt, scene: op === "×" ? "rows" : undefined };
 }
