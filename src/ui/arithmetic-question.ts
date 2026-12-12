@@ -4,7 +4,7 @@ import { cropArt, equation, feedbackArt, numberTile } from "./arithmetic-art";
 import type { LearningQuestion } from "./arithmetic-learning";
 
 /** The question and the evidence it needs share one surface, not two overlays. */
-export function renderLearningQuestion(container: HTMLElement, question: LearningQuestion, back: () => void, onCorrect: () => void): void {
+export function renderLearningQuestion(container: HTMLElement, question: LearningQuestion, back: () => void, onCorrect: () => boolean): void {
   container.replaceChildren();
   container.dataset.source = question.source;
   const source = node("p", "question-source", question.sourceLabel);
@@ -50,7 +50,7 @@ export function renderLearningQuestion(container: HTMLElement, question: Learnin
         success.prepend(feedbackArt("correct"));
         result.append(success, equation(question.equation), node("p", "question-explanation", question.explanation));
         result.focus({ preventScroll: true });
-        onCorrect();
+        success.lastChild!.textContent = onCorrect() ? "答对啦，得到 1 颗星！" : "答对啦，这题的星星已经拿过了。";
       } else {
         // No penalty, countdown, red failure screen, or hidden references.
         result.append(feedbackArt("retry"), document.createTextNode("再看看上面的数量，试一次。"));

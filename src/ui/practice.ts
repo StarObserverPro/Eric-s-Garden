@@ -1,10 +1,10 @@
-import { basketOrder, MAX_STAGE, type GameState } from "../game/model";
+import { basketOrder, canAdvance, LEVEL_GOAL, LEVELS, MAX_STAGE, type GameState } from "../game/model";
 import { countCare } from "../game/arithmetic";
 import {
   answer, deal, expression, operators, pickingProblem, ROUND_SIZE, withChoices, type Focus, type Question, type Range,
 } from "../game/practice";
 import {
-  creditAnswer, emptyBook, flagForReview, loadBook, recordSolution, REWARD_INTERVAL, reviewQuestions, saveBook,
+  creditAnswer, emptyBook, flagForReview, type PracticeBook, recordSolution, REWARD_INTERVAL, reviewQuestions, saveBook,
 } from "../game/practice-book";
 import { equation, feedbackArt } from "./arithmetic-art";
 import { hudArtImage } from "./general-hud-art";
@@ -25,7 +25,17 @@ function start(questions: Question[], review = false) {
   return { questions, review, index: 0, independent: [] as boolean[], attempt: newAttempt() };
 }
 
-export function mountPractice(getGarden: () => GameState) {
+function levelStars(state: GameState) {
+  return Array.from({ length: LEVEL_GOAL }, (_, index) => {
+    const star = el("span", index < state.levelCorrect ? "earned" : "pending");
+    star.append(hudArtImage("reward-star"));
+    return star;
+  });
+}
+
+export function mountPractice(
+  getGarden: () => GameState, book: PracticeBook, onCorrect: () => void, advance: () => void,
+) {
   const dialog = document.querySelector<HTMLDialogElement>("#practiceDialog")!;
   const page = document.querySelector<HTMLElement>("#practicePage")!;
   const sign = document.querySelector<HTMLButtonElement>("#practiceBtn")!;
@@ -35,7 +45,8 @@ export function mountPractice(getGarden: () => GameState) {
   const harvest = document.querySelector<HTMLButtonElement>("#harvestPractice")!;
   const reward = document.querySelector<HTMLDialogElement>("#flowerDialog")!;
   const headline = sign.querySelector("b")!;
-  let book = loadBook(localStorage);
+  const meter = dialog.querySelector<HTMLElement>(".level-meter b")!;
+  let level = getGarden().level;
   let round = start([]);
   let paused: { round: ReturnType<typeof start>; id: string } | undefined;
   let context = "";
@@ -46,8 +57,10 @@ export function mountPractice(getGarden: () => GameState) {
   function current() { return round.questions[round.index]; }
   function save() { saveBook(localStorage, book); }
 
-  function saveResult(milestone: boolean) {
+  function saveResult(milestone: boolean, afterCredit?: () => void) {
     save();
+    onCorrect();
+    afterCredit?.();
     if (!milestone) return;
     reward.querySelector("h2")!.textContent = `你已经答对 ${book.flowers} 道题啦！`;
     reward.showModal();
@@ -66,10 +79,13 @@ export function mountPractice(getGarden: () => GameState) {
     const garden = getGarden();
     const key = JSON.stringify([garden.level, garden.round, basketOrder(garden).collected,
       countCare(garden.plots, MAX_STAGE).watered, garden.sharing?.placements]);
-    if (!round.questions.length || (context !== key && book.settings.range === "garden" && !round.review)) {
-      round = start(deal(garden, book.settings));
+    if (level !== garden.level || !round.questions.length || (context !== key && book.settings.range === "garden" && !round.review)) {
+      level = garden.level;
+      round = start(deal(garden, book.settings, Math.random, !context && !!garden.levelCorrect));
     }
     context = key;
+    sign.querySelector(".sign-stars")!.replaceChildren(...levelStars(garden));
+    sign.querySelector(".go span")!.textContent = garden.levelCorrect || garden.completed ? "继续答题" : "去答题";
     const story = liveStory(garden);
     sign.classList.toggle("story", !!story);
     if (story) {
@@ -84,7 +100,7 @@ export function mountPractice(getGarden: () => GameState) {
     headline.classList.remove("word-problem");
     headline.textContent = preview;
     sign.classList.toggle("is-long", !!p?.first);
-    sign.setAttribute("aria-label", `练口算，${preview}`);
+    sign.setAttribute("aria-label", `数学闯关，本关已答对 ${garden.levelCorrect} / ${LEVEL_GOAL} 题，${preview}`);
   }
 
   function cancelSpeech() {
@@ -103,7 +119,11 @@ export function mountPractice(getGarden: () => GameState) {
       from.closest("dialog")!.close();
       // These two explicitly labelled shortcuts always refer to this order.
       round = start(deal(getGarden(), { ...book.settings, range: "garden", focus: "all" }));
-    } else if (!current()) {
+    } else if (current() && round.attempt.solved) {
+      round.index++;
+      round.attempt = newAttempt();
+    }
+    if (!current()) {
       round = start(deal(getGarden(), book.settings, Math.random, true));
     }
     selecting = false;
@@ -194,17 +214,29 @@ export function mountPractice(getGarden: () => GameState) {
     return box;
   }
 
+  function nextLevelButton() {
+    const last = getGarden().level === LEVELS.length - 1;
+    return button(last ? "完成闯关 →" : "下一关 →", "math-advance", () => {
+      if (!canAdvance(getGarden())) return;
+      paused = undefined;
+      origin = undefined;
+      // Advancing directly from a math problem should keep the next question in view.
+      advance();
+      if (getGarden().completed) {
+        dialog.close();
+        return;
+      }
+      render();
+    });
+  }
+
   function summary() {
     const recap = el("section", "practice-summary");
     const total = round.questions.length;
     const earned = round.independent.filter(Boolean).length;
     const title = el("h3", "", earned === total ? "这一组全靠自己算对啦！" : `${total} 道题都算对啦！`);
-    const flowers = el("div", "practice-blooms");
-    for (let i = 0; i < total; i++) {
-      const flower = el("i", "garden-bloom");
-      flower.style.animationDelay = `${i * 80}ms`;
-      flowers.append(flower);
-    }
+    const stars = el("div", "summary-stars");
+    stars.append(...levelStars(getGarden()));
     const review = el("div", "practice-facts");
     round.questions.forEach((p, i) => {
       const line = el("div", "");
@@ -217,7 +249,9 @@ export function mountPractice(getGarden: () => GameState) {
     const back = button(origin === harvest ? "回到菜篮" : origin === stats ? "回到表格" : "回到菜园", "practice-option", () => dialog.close());
     const actions = el("div", "practice-summary-actions");
     actions.append(back, next);
-    recap.append(flowers, title, review, actions, notebook());
+    recap.append(stars, title);
+    if (canAdvance(getGarden())) recap.append(nextLevelButton());
+    recap.append(review, actions, notebook());
     page.append(recap);
   }
 
@@ -225,13 +259,11 @@ export function mountPractice(getGarden: () => GameState) {
     const row = el("div", "practice-progress");
     const markers = el("div", "practice-markers");
     markers.setAttribute("aria-hidden", "true");
-    round.questions.forEach((_, i) => {
-      const bud = el("span", "");
-      if (i < round.independent.length) bud.append(el("i", "garden-bloom"));
-      else if (i === round.index) bud.append(feedbackArt("seed"));
-      markers.append(bud);
-    });
-    row.append(el("b", "", p.source), markers, el("span", "", `${round.index + 1} / ${round.questions.length}`));
+    const garden = getGarden();
+    markers.append(...levelStars(garden));
+    const status = garden.completed ? "已通关" : `答对 ${garden.levelCorrect} / ${LEVEL_GOAL}`;
+    row.append(el("b", "", `第 ${garden.level + 1} 关`), markers, el("span", "", status));
+    row.title = `${p.source} · 本组第 ${round.index + 1} 题`;
     return row;
   }
 
@@ -252,8 +284,7 @@ export function mountPractice(getGarden: () => GameState) {
       const independent = !attempt.wrong.length && !attempt.hint;
       round.independent.push(independent);
       const milestone = recordSolution(book, p, independent, paused?.id);
-      render(".practice-next");
-      saveResult(milestone);
+      saveResult(milestone, () => render(canAdvance(getGarden()) ? ".math-advance" : ".practice-next"));
     } else {
       flagForReview(book, p);
       save();
@@ -320,9 +351,15 @@ export function mountPractice(getGarden: () => GameState) {
 
   function next() {
     if (!round.attempt.solved) return;
-    if (paused) return dialog.close();
-    round.index++;
-    round.attempt = newAttempt();
+    if (paused) {
+      round = paused.round;
+      paused = undefined;
+      if (!current()) return practiceAgain();
+    }
+    if (round.attempt.solved) {
+      round.index++;
+      round.attempt = newAttempt();
+    }
     render();
   }
 
@@ -348,9 +385,20 @@ export function mountPractice(getGarden: () => GameState) {
     const work = el("div", "practice-work");
     if (solved) {
       board.classList.add("is-solved");
-      feedback.append(feedbackArt("correct"), el("span", "", explanation(p)));
-      const advance = button(paused ? "继续收菜" : round.index + 1 === round.questions.length ? "看看我的收获" : "下一题 →", "practice-primary practice-next", next);
-      work.append(feedback, advance);
+      const point = el("span", "answer-point", "+1");
+      point.prepend(hudArtImage("reward-star", "answer-star"));
+      feedback.append(point, el("span", "", explanation(p)));
+      const advance = button(!paused && round.index + 1 === round.questions.length ? "本组小结" : "下一题 →", "practice-primary practice-next", next);
+      work.append(feedback);
+      if (canAdvance(getGarden())) {
+        const actions = el("div", "advance-actions");
+        actions.append(advance, nextLevelButton());
+        work.append(actions);
+      } else if (paused) {
+        const actions = el("div", "advance-actions");
+        actions.append(button("回去收菜", "practice-option", () => dialog.close()), advance);
+        work.append(actions);
+      } else work.append(advance);
     } else {
       const tools = el("div", "practice-tools");
       const read = button("听题", "practice-read", () => readAloud(p, feedback));
@@ -377,6 +425,7 @@ export function mountPractice(getGarden: () => GameState) {
 
   function render(focus = "") {
     cancelSpeech();
+    meter.textContent = String(getGarden().stars);
     choose.textContent = selecting ? "返回" : "选题";
     page.replaceChildren();
     const p = current();
@@ -411,9 +460,12 @@ export function mountPractice(getGarden: () => GameState) {
   });
 
   return { refresh, credit(id: string) {
+    if (book.credited.includes(id)) return false;
     saveResult(creditAnswer(book, id));
+    return true;
   }, reset() {
     paused = undefined;
+    context = "";
     book = emptyBook();
     round = start([]);
     save();

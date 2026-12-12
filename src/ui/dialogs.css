@@ -175,3 +175,45 @@ body:has(.toy-dialog[open]) .toast { visibility: hidden; }
   .toy-dialog .dialog-shell { padding-bottom: 16px; }
   .toy-dialog :is(.practice-link, #questionBtn, #nextLevelBtn) { margin-top: 14px; }
 }
+
+#levelQuestion { margin-top: 18px; }
+#levelDialog #levelReward { font-size: clamp(15px, 3.6vw, 21px); gap: 9px; }
+#levelDialog #levelReward > * { padding: 5px 9px; }
+#levelDialog #harvestPractice { margin-top: 0; }
+#practiceDialog .answer-point {
+  display: inline-flex;
+  align-items: center;
+  gap: .22em;
+  color: #8c480c;
+  flex: none;
+}
+#practiceDialog .answer-star {
+  height: 1.6em;
+  width: 1.6em;
+  flex: none;
+  animation: bloom .45s;
+}
+#practiceDialog .advance-actions {
+  display: grid;
+  width: 100%;
+  gap: clamp(8px,1vw,16px);
+  grid-template-columns: minmax(0, 1fr) minmax(0,1.28fr);
+}
+#practiceDialog .math-advance {
+  background: linear-gradient(#ffec74, #ffb41e);
+  --edge: #e2750b;
+  color: #6f320a;
+  min-height: 50px;
+  font-size: clamp(20px, 2.3vw, 35px);
+}
+#practiceDialog .advance-actions > :first-child {
+  --edge: #77b7a4;
+  background: linear-gradient(#e7fff1,#b8f0dc);
+  color: #175d4d;
+  font-size: clamp(18px, 1.9vw, 28px);
+}
+#practiceDialog .practice-summary .math-advance { width: 90%; margin: 12px auto; }
+@media (max-width: 540px), (max-height: 520px) {
+  #practiceDialog .advance-actions button { font-size: clamp(15px,4.4vw,20px); padding-inline: 2px; white-space: nowrap; }
+  #practiceDialog .advance-actions > :first-child { font-size: clamp(14px,4vw,18px); }
+}

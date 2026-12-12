@@ -84,7 +84,28 @@ function gardenPool(state: GameState): Problem[] {
   const share = sharingProgress(state);
   const label = order.complete ? "这篮收获" : "本关目标";
   const pool: Problem[] = [];
-  if (order.complete && share.each) {
+  // Give each new level a distinct opening problem even when the player
+  // goes straight from one set of answers to the next, without planting.
+  if (!state.planted && state.level > 0) {
+    const total = order.target;
+    const baskets = share.baskets.length;
+    if (state.level === 1) {
+      const tomatoes = order.lines.find(line => line.crop === "tomato")!.target;
+      pool.push({ a: total, op: "−", b: tomatoes, source: label, scene: "other", crop: "tomato",
+        prompt: `Mom needs ${total} veggies for soup. We have ${tomatoes} tomatoes. How many more veggies do we need?` });
+    } else if (state.level === 2) {
+      pool.push({ a: total, op: "÷", b: baskets, source: label,
+        prompt: `We have ${total} veggies for a picnic. We pack ${baskets} equal baskets. How many veggies go in each?` });
+    } else if (state.level === 3) {
+      pool.push({ a: baskets, op: "×", b: total / baskets, source: label,
+        prompt: `A shop needs ${baskets} bags of veggies. Each bag holds ${total / baskets} veggies. How many veggies do we need?` });
+    } else {
+      const berries = order.lines.find(line => line.crop === "strawberry")!.target;
+      const carrots = order.lines.find(line => line.crop === "carrot")!.target;
+      pool.push({ a: berries, op: "+", b: carrots, crop: "strawberry", second: "carrot", source: label,
+        prompt: `I packed ${amount(berries, "strawberry")} and ${amount(carrots, "carrot")} for a snack. How many pieces did I pack?` });
+    }
+  } else if (order.complete && share.each) {
     const b = share.baskets.length;
     pool.push({ a: order.collected, op: "÷", b, source: "收菜分篮",
       prompt: `Share ${order.collected} items equally among ${b} baskets. How many go in each?` });

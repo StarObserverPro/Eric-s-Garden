@@ -2,6 +2,9 @@ import "../styles.css";
 import {
   CROPS,
   LEVELS,
+  LEVEL_GOAL,
+  awardAnswer,
+  canAdvance,
   MAX_STAGE,
   actOnPlot,
   advanceLevel,
@@ -23,6 +26,7 @@ import {
   type CropId,
   type Tool,
 } from "./game/model";
+import { loadBook } from "./game/practice-book";
 import { countCare } from "./game/arithmetic";
 import { renderArithmeticCompletion, type SharingAction } from "./ui/arithmetic";
 import { cropArt } from "./ui/arithmetic-art";
@@ -55,8 +59,9 @@ const element = {
   next: el("nextLevelBtn"),
 };
 let statsScrollBeforeQuestion = 0;
-let state = loadState(localStorage);
-const practice = mountPractice(() => state);
+const notebook = loadBook(localStorage);
+let state = loadState(localStorage, notebook.flowers);
+const practice = mountPractice(() => state, notebook, onCorrect, goToNextLevel);
 const runtime = createRuntime(
   () => state,
   act,
@@ -108,13 +113,53 @@ function showToast(text: string, ms = 1500) {
   el("message").textContent = text.replace(/^[^\p{L}\d]+/u, "").replaceAll("喷药", "赶虫");
   toastTimer = window.setTimeout(() => (el("message").textContent = instruction), ms);
 }
+function updateScore() {
+  const left = LEVEL_GOAL - state.levelCorrect;
+  const last = state.level === LEVELS.length - 1;
+  const next = el<HTMLButtonElement>("gardenNext");
+  next.textContent = last ? "完成闯关 →" : "下一关 →";
+  next.hidden = !canAdvance(state);
+  el("stars").textContent = String(state.stars);
+  el("stars").parentElement!.setAttribute("aria-label", `答题共获得 ${state.stars} 颗星`);
+  element.next.hidden = !canAdvance(state);
+  element.next.textContent = next.textContent;
+  element.completeText.textContent = state.completed ? "五关都通过啦！" : left
+    ? `再答对 ${left} 题就能${last ? "通关" : "去下一关"}！`
+    : `第 ${state.level + 1} 关的星星集齐啦！`;
+  el("harvestPractice").textContent = canAdvance(state) || state.completed ? "继续答题" : "用这篮菜答题 →";
+  element.reward.replaceChildren(
+    rewardPill("reward-star", `答对 ${state.levelCorrect} / ${LEVEL_GOAL}`),
+    rewardPill("tool-harvest", `${harvestedTotal(state)} 棵`),
+  );
+  const total = element.statsSummary.querySelector("div:last-child b");
+  if (total) total.textContent = String(state.stars);
+}
+
+// Credit only accepted, newly solved problems. Farming never enters this path.
+function onCorrect() {
+  awardAnswer(state);
+  saveState(localStorage, state);
+  updateScore();
+  ding(canAdvance(state) ? 980 : 790);
+}
+
+function goToNextLevel() {
+  if (!canAdvance(state)) return;
+  const result = advanceLevel(state);
+  if (element.levelDialog.open) element.levelDialog.close();
+  if (element.stats.open) element.stats.close();
+  clearTimeout(toastTimer);
+  commit(result);
+  ding(state.completed ? 1080 : 880);
+}
+
 function update() {
   const order = basketOrder(state);
   const care = countCare(state.plots, MAX_STAGE);
   el("levelBadge").textContent = `第 ${state.level + 1} 关`;
   el("progress").textContent = `${order.collected}/${order.target}`;
   el("fill").style.width = (100 * order.collected) / order.target + "%";
-  el("stars").textContent = String(state.stars);
+  updateScore();
   el("orderList").replaceChildren(
     ...order.lines.map((line) => {
       const span = document.createElement("div");
@@ -130,12 +175,11 @@ function update() {
     }),
   );
   const done = order.complete;
-  instruction = !state.planted
-    ? "虚线里是要种的菜，点「播种」吧！"
-    : done
-      ? state.completed
-        ? "五关都收好啦！"
-        : "这一篮装满啦！"
+  const left = LEVEL_GOAL - state.levelCorrect;
+  instruction = state.completed ? "五关都通过啦！还可以继续练习。"
+    : canAdvance(state) ? "这一关的星星集齐啦！"
+    : !state.planted || done
+    ? `${state.levelCorrect ? "再" : ""}答对 ${left} 题，${state.level === LEVELS.length-1 ? "完成闯关" : "去下一关"}！`
       : care.remaining
         ? `还要浇 ${care.remaining} 块地`
         : care.pests
@@ -158,7 +202,7 @@ function update() {
             ? "赶小虫"
             : "长大";
   const icon = done
-    ? "reward-star"
+    ? "tool-harvest"
     : state.round === MAX_STAGE
       ? "tool-harvest"
       : care.remaining
@@ -174,7 +218,7 @@ function update() {
   const next = !state.planted ? "sow" : done ? "done" : state.round === MAX_STAGE ? "pick"
     : care.remaining ? "water" : care.pests ? "protect" : "grow";
   el("growBtn").dataset.step = next;
-  el("growBtn").classList.toggle("ready", !care.remaining && !care.pests);
+  el("growBtn").classList.toggle("ready", next === "grow");
   for (const button of tools) {
     const active = state.planted && !done && state.tool === button.dataset.tool;
     button.setAttribute("aria-pressed", String(active));
@@ -236,23 +280,15 @@ function commit(result: ActionResult): void {
   saveState(localStorage, state);
   update();
   if (result.toast && el("growBtn").dataset.step !== "grow") showToast(result.toast, result.toastMs);
-  if (result.finished) showLevelComplete();
+  if (result.finished) showBasket();
 }
 
-function showLevelComplete(): void {
-  const last = state.level === LEVELS.length - 1;
+function showBasket(): void {
   if (element.stats.open) element.stats.close();
-  element.levelDialog.querySelector(".celebration-icon")?.replaceChildren(hudArtImage("reward-star"));
-  element.completeTitle.textContent = last ? "秘密菜园大丰收！" : "这一篮收好啦！";
-  element.completeText.textContent = last
-    ? "五关的菜都收齐了！"
-    : `第 ${state.level + 1} 关完成，得到 3 颗星。`;
-  element.reward.replaceChildren(
-    rewardPill("reward-star", "+3"),
-    rewardPill("tool-harvest", `${harvestedTotal(state)} 棵`),
-  );
+  element.levelDialog.querySelector(".celebration-icon")?.replaceChildren(hudArtImage("tool-harvest"));
+  element.completeTitle.textContent = "这一篮收好啦！";
+  updateScore();
   renderArithmeticCompletion(element.levelQuestion, state, shareAction);
-  element.next.textContent = last ? "看看我的菜园 →" : "下一关 →";
   if (!element.levelDialog.open) element.levelDialog.showModal();
 }
 
@@ -300,7 +336,7 @@ function showStats(): void {
   element.statsSummary.replaceChildren(
     summaryCell(sum, "本关已摘"),
     summaryCell(lifetime, "总共摘过"),
-    summaryCell(state.stars, "星星"),
+    summaryCell(state.stars, "答题得星"),
   );
   element.questionBox.hidden = true;
   if (!element.stats.open) element.stats.showModal();
@@ -356,12 +392,12 @@ function tableCell(text: string): HTMLTableCellElement {
 for (const btn of tools)
   btn.onclick = () => {
     if (!state.planted) return showToast("先播种，小苗就会冒出来！");
-    if (basketOrder(state).complete) return showLevelComplete();
+    if (basketOrder(state).complete) return showBasket();
     ding(450);
     commit(setTool(state, btn.dataset.tool as Tool));
   };
 el("growBtn").onclick = () => {
-  if (basketOrder(state).complete) return showLevelComplete();
+  if (basketOrder(state).complete) return showBasket();
   const care = countCare(state.plots, MAX_STAGE);
   const tool = state.round === MAX_STAGE ? "harvest" : care.remaining ? "water" : care.pests ? "spray" : null;
   if (tool) {
@@ -397,12 +433,11 @@ el("viewBtn").onclick = () => {
 };
 el("statsBtn").onclick = showStats;
 element.questionButton.onclick = startQuestion;
-element.stats.onclose = () => endQuestion(false);
-element.next.onclick = () => {
-  const result = advanceLevel(state);
-  element.levelDialog.close();
-  commit(result);
-};
+element.stats.onclose = () => { endQuestion(false); update(); };
+element.levelDialog.addEventListener("close", update);
+el("practiceDialog").addEventListener("close", update);
+element.next.onclick = goToNextLevel;
+el("gardenNext").onclick = goToNextLevel;
 el("settingsBtn").onclick = () => {
   el("weather").textContent =
     `第 ${state.level + 1} 关 · ${currentLevel(state).weather} · 生长 ${state.round}/4`;
@@ -435,7 +470,7 @@ el("speakBtn").onclick = () => {
   if (!("speechSynthesis" in window)) return showToast("这个浏览器暂时不能朗读。");
   speechSynthesis.cancel();
   const line = new SpeechSynthesisUtterance(
-    `第${state.level + 1}关。${instruction}。${!state.planted ? "点播种开始，或者点菜园口算，试试加减乘除。" : ""}`,
+    `第${state.level + 1}关。${instruction}。${!state.planted ? "点数学闯关开始答题。答对一题就能得到一颗星。" : ""}`,
   );
   line.lang = "zh-CN";
   line.rate = 0.87;
