@@ -23,7 +23,7 @@ body {
     "Microsoft YaHei",
     sans-serif;
   color: #56351c;
-  background: linear-gradient(#80dafa 22%, #92d654 55%);
+  background: linear-gradient(#89d4ed 22%, #9ac76d 55%);
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -284,7 +284,7 @@ nav {
 #practiceBtn {
   width: var(--side);
   position: absolute;
-  top: 48%;
+  top: 47%;
   transform: translateY(-50%);
   border-radius: 30px;
   background: #fff9e5;
@@ -409,6 +409,9 @@ nav {
 .go i {
   font: 900 1.5em/0.6 sans-serif;
 }
+.play-controls {
+  display: contents;
+}
 footer {
   position: absolute;
   left: 50%;
@@ -445,14 +448,16 @@ footer {
   background: linear-gradient(#b8ed4b, #74cd29 68%, #65be1e);
   color: #244c14;
   border: 5px solid #ffffdf;
-  border-radius: 33px;
+  border-radius: 36px;
   box-shadow:
     0 6px #439123,
     0 12px 14px #325d1955,
     inset 0 4px #edff9b;
-  height: calc(var(--tray) + 10px);
-  padding: 0 1.1em 0 0.48em;
-  min-width: calc(var(--tray) * 2.1);
+  height: calc(var(--tray) + 16px);
+  padding: 0 0.42em 0 0.22em;
+  gap: 0.12em;
+  width: max(164px, calc(var(--tray) * 2.34));
+  flex: none;
   font-size: clamp(23px, calc(var(--tray) * 0.34), 36px);
   white-space: nowrap;
 }
@@ -470,7 +475,7 @@ footer {
 }
 #guide {
   position: absolute;
-  bottom: calc(var(--bottom) + var(--tray) + 33px);
+  bottom: calc(var(--bottom) + var(--tray) + 29px);
   left: 0;
   right: 0;
   pointer-events: none;
@@ -635,17 +640,31 @@ details {
     height: var(--icon);
     --icon: 8.3vw;
   }
+  .play-controls {
+    position: absolute;
+    bottom: var(--bottom);
+    left: var(--edge);
+    right: var(--edge);
+    display: grid;
+    gap: min(4.8vw, 24px);
+    justify-items: center;
+    pointer-events: none;
+  }
+  #practiceBtn, footer, #guide {
+    position: static;
+    transform: none;
+    width: 100%;
+  }
+  #practiceBtn, footer {
+    pointer-events: auto;
+  }
   #practiceBtn {
-    top: auto;
-    bottom: calc(var(--bottom) + var(--tray) + 9vw);
-    transform: translateX(-50%);
-    left: 50%;
-    width: 82vw;
-    max-width: 510px;
-    padding: 1.9vw 2vw;
-    display: flex;
+    position: relative;
+    inset: auto;
+    padding: 1.7vw 2.2vw;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
     align-items: center;
-    justify-content: space-around;
     font-size: min(4.4vw, 26px);
     border-width: 3px;
     border-radius: 5vw;
@@ -677,13 +696,13 @@ details {
     font-size: inherit;
   }
   #guide {
-    bottom: calc(var(--bottom) + var(--tray) + min(26vw, 160px));
+    grid-row: 1;
+    padding-bottom: 1.5vw;
   }
   #message {
     font-size: min(4vw, 20px);
   }
   footer {
-    width: 92%;
     justify-content: space-between;
     gap: 2.4vw;
   }
@@ -695,7 +714,7 @@ details {
     flex: auto;
   }
   #tools button {
-    flex: auto;
+    flex: 1 1 0;
     height: var(--tray);
     font-size: min(3.9vw, 19px);
     border-radius: 4.5vw;
@@ -703,13 +722,14 @@ details {
   #growBtn {
     font-size: min(5.5vw, 26px);
     border-width: 3px;
-    min-width: 29vw;
+    width: 35%;
+    height: calc(var(--tray) + 10px);
     border-radius: 6vw;
-    padding: 0 0.55em 0 0.18em;
+    padding: 0 0.25em 0 0.12em;
   }
   #viewBtn {
     bottom: auto;
-    top: 29%;
+    top: 26%;
     height: 9vw;
     width: 9vw;
   }
@@ -720,8 +740,13 @@ details {
     --bottom: 2.3vh;
     --top: 1.8vh;
   }
+  .play-controls {
+    gap: 2vh;
+    max-width: 72vh;
+    margin-inline: auto;
+  }
   .order {
-    top: calc(var(--top) + 10.8vw);
+    top: calc(var(--top) + 11.6vw);
     padding: 0.7vw;
   }
   .order #orderList > div {
@@ -735,22 +760,22 @@ details {
     --icon: 6vw;
   }
   #practiceBtn {
-    bottom: calc(var(--bottom) + var(--tray) + 4.4vh);
     padding: 1vh 1vw;
-    width: 64vw;
     font-size: 2.4vh;
   }
+  #growBtn { font-size: min(3.3vh, 26px); }
+  #practiceBtn.is-long b { font-size: min(2.4vh, 22px); }
   #practiceBtn b {
     font-size: 3vh;
   }
   #guide {
-    bottom: calc(var(--bottom) + var(--tray) + 12.9vh);
+    padding-bottom: 0.5vh;
   }
   #message {
     font-size: 2.1vh;
   }
   #viewBtn {
-    top: 32%;
+    top: 27%;
   }
 }
 @media (min-aspect-ratio: 108/100) and (max-width: 980px),
@@ -777,7 +802,6 @@ details {
     border-radius: 19px;
   }
   .order {
-    top: 49%;
     padding-bottom: 1vh;
   }
   .order h2 {
@@ -820,7 +844,7 @@ details {
     font-size: max(17px, min(3.2vw, 5vh));
     height: calc(var(--tray) + 6px);
     border-width: 3px;
-    padding-right: 0.6em;
+    width: max(112px, calc(var(--tray) * 2.4));
     border-radius: 18px;
   }
   #guide {

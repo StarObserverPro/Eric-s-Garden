@@ -36,8 +36,28 @@ def question(page, click, level, source):
     assert saved(page) == original, "reading a table modified the garden"
 
 
+def controls(page):
+    def bounds(selector):
+        return page.locator(selector).bounding_box()
+
+    tray, action = bounds("#tools"), bounds("#growBtn")
+    assert abs(tray["y"] - action["y"]) < 1
+    assert abs(tray["height"] - action["height"]) < 1
+    if page.viewport_size["width"] < 500:
+        card = bounds("#practiceBtn")
+        assert abs(card["x"] - tray["x"]) < 1
+        assert abs(card["x"] + card["width"] - action["x"] - action["width"]) < 1
+        assert card["y"] + card["height"] < tray["y"]
+    return tray["x"], action["x"], action["width"]
+
+
 def harvest(page, click, level):
+    before = controls(page)
     click("#growBtn")
+    page.mouse.move(0, 0)
+    page.wait_for_function("""() => document.querySelector('#growBtn')
+        .getAnimations().every(a => a.playState !== 'running')""")
+    assert controls(page) == before, "Changing the action label moved the toolbar"
     for stage in range(1, 4):
         state = saved(page)
         assert state["round"] == stage and state["level"] == level

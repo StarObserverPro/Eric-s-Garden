@@ -11,8 +11,8 @@ function sky() {
   canvas.height = 1024;
   const ctx = canvas.getContext("2d")!;
   const blue = ctx.createLinearGradient(0, 0, 0, 340);
-  blue.addColorStop(0, "#54c8ff");
-  blue.addColorStop(0.66, "#b8f4ff");
+  blue.addColorStop(0, "#67c4f1");
+  blue.addColorStop(0.66, "#c0eff9");
   blue.addColorStop(1, "#fffae1");
   ctx.fillStyle = blue;
   ctx.fillRect(0, 0, 2048, 1024);
@@ -46,14 +46,14 @@ function sky() {
   for (let i = 0; i < 16; i++) {
     const h = 125 + 55 * Math.sin(3.6 * i);
     const g = ctx.createLinearGradient(0, 360 - h, 0, 365);
-    g.addColorStop(0, i % 2 ? "#8fded4" : "#90e4bc");
-    g.addColorStop(1, "#cef79c");
+    g.addColorStop(0, i % 2 ? "#9bdad2" : "#9be0bf");
+    g.addColorStop(1, "#cef0a9");
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.ellipse(147 * i, 365, 185, h, 0, 0, 7);
     ctx.fill();
   }
-  ctx.fillStyle = "#9edc64";
+  ctx.fillStyle = "#a4d473";
   ctx.fillRect(0, 365, 2048, 659);
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;

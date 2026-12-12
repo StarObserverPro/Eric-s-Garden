@@ -192,7 +192,11 @@ function meadow(v: Viewport, weather: WeatherId) {
       for (const k of [-1, 0, 1]) spot(g, tx + k * 13 * u, ty - (k ? 27 : 34) * u, 4 * u, 3 * u, "#fff9d3");
     }
   }
-  return g.canvas;
+  // Tone down the cached landscape once. Keep crops and labels at full colour.
+  const toned = layer(w, h, Math.min(1.5, v.dpr));
+  toned.filter = "saturate(88%)";
+  toned.drawImage(g.canvas, 0, 0, w, h);
+  return toned.canvas;
 }
 
 function face(g: Brush, y: number, spread: number) {

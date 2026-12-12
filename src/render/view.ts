@@ -38,8 +38,8 @@ export function visiblePlots(state: GameState): PlotState[] {
 
 export function viewport(width: number, height: number, dpr: number): Viewport {
   const portrait = width / height < 1.08;
-  const span = portrait ? Math.min(width * 0.82, height * 0.78) : Math.min(width * 0.56, height * 0.82);
-  const cy = height * (portrait ? 0.49 : 0.47);
+  const span = portrait ? Math.min(width * 0.82, height * 0.71) : Math.min(width * 0.56, height * 0.78);
+  const cy = height * (portrait ? 0.475 : 0.465);
   return {
     width,
     height,

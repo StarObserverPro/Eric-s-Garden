@@ -157,14 +157,14 @@ class ClayBatch {
   meadow() {
     // Flat where props touch down, gently rising beyond the flower border.
     const n = 84;
-    const green = new THREE.Color(0x68bb57);
+    const green = new THREE.Color(0x71b463);
     const coordinate = (k: number) => 9 * (k - n / 2) / 30 + Math.sign(k - n / 2) * .21 * Math.max(0, Math.abs(k - n / 2) - 30) ** 2;
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
         const x = coordinate(i), z = coordinate(j);
         const wave = Math.sin(x * .43 + z * .61) * Math.sin(z * .59 - x * .17);
         const rise = .55 * THREE.MathUtils.smoothstep(Math.hypot(x, z), 9, 16);
-        this.tint.setHex(0xaacd52).lerp(green, .43 + .38 * wave);
+        this.tint.setHex(0xaac65f).lerp(green, .43 + .38 * wave);
         const gap = Math.hypot(Math.max(0, Math.abs(x) - 3.47), Math.max(0, Math.abs(z) - 2.65));
         this.vertex(x, GRASS + rise * (1 + wave), z, .53 + .47 * THREE.MathUtils.smoothstep(gap, -.15, .64));
         const p = i + (n + 1) * j;
@@ -384,7 +384,7 @@ export function makeClay() {
       const ht = h * (.41 + .31 * random());
       const nearMill = Math.hypot(bx + 4.54, bz + 4.46) < 1.5;
       props.ball([bx, GRASS - .2, bz], [.78, ht * (nearMill ? .45 : 1), .82],
-        pick([0x60bd55, 0x67b63a, 0x7ac74c, 0x92ce36]), [0, a, 0], 12);
+        pick([0x6db661, 0x71af47, 0x82c15a, 0x96c648]), [0, a, 0], 12);
     }
   }
   props.mesh(group, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78 }), "Flowers, path and rails");
