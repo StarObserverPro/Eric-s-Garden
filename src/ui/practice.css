@@ -425,3 +425,22 @@ body:has(#practiceDialog[open] > .is-task) :is(header, .order, .play-controls, #
   .practice-facts b { font-size: 14px; }
   .practice-notes-title h3 { font-size: 16px; }
 }
+
+/* Keep the tens label above its ones. A large group uses one icon with a
+   count so nine full baskets fit in one row even on a narrow phone. */
+.practice-picture .count-tray.has-tens .ten-pack {
+  flex-basis: 100%;
+  white-space: nowrap;
+  font-size: clamp(13px, 4.5cqi, 25px);
+}
+.practice-picture .count-groups[data-packed="true"] > div {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  font-size: clamp(15px, 4.5cqi, 26px);
+  line-height: 1.15;
+}
+@container (max-width: 470px) {
+  .practice-picture .count-tray.has-tens { width: min(38%, 112px); }
+  .practice-picture .count-tray.has-tens > svg { width: min(5.1cqi, 17px); height: 18px; }
+  .practice-picture .count-groups[data-packed="true"] { width: 92%; }
+}

@@ -1045,3 +1045,40 @@ details {
   .play-controls { gap: 1.65vh; }
   #practiceBtn .sign-stars { width: min(17vw,13vh); }
 }
+
+/* The district stays attached to its level throughout the planting cycle. */
+#levelBadge {
+  display: grid;
+  place-content: center;
+  line-height: 1.14;
+  padding: .19em .05em .23em;
+  white-space: nowrap;
+}
+#levelBadge small {
+  font-size: max(12px,.63em);
+  font-weight: 800;
+  letter-spacing: .05em;
+  margin-top: .18em;
+}
+#practiceBtn.story.growth {
+  background: linear-gradient(150deg,#2ea9be,#2877b9 62%,#5863c6);
+}
+#practiceDialog .advance-actions .garden-resume {
+  background: linear-gradient(#fff08b,#ffbc21);
+  color: #71380d;
+  --edge: #df7d18;
+  font-size: clamp(15px, 2.2vw, 30px);
+  min-height: 48px;
+}
+@media (max-aspect-ratio: 108/100) {
+  #levelBadge { width: 22%; padding-block: .35em; border-radius: 3.8vw; }
+  #levelBadge small { font-size: clamp(11px,3vw,17px); letter-spacing: .01em; }
+  #orderList > div { min-width: 0; }
+  h1 { font-size: 4.7vw; }
+  header .pill { font-size: min(4.35vw, 26px); }
+}
+@media (min-aspect-ratio: 108/100) and (max-height: 490px) {
+  #levelBadge { line-height: 1.1; padding: .1em 0; }
+  #levelBadge small { font-size: 11px; margin-top: .05em; }
+  #practiceBtn.story b { font-size: clamp(11px, 3.6vh, 15px); }
+}

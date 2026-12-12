@@ -1,6 +1,6 @@
 import { CROPS, MAX_STAGE, weatherIdForState, type GameState } from "../game/model";
 import { makeFlat } from "./flat";
-import { visiblePlots, viewport, type GardenView } from "./view";
+import { districtAt, visiblePlots, viewport, type GardenView } from "./view";
 import { hudArtImage } from "../ui/general-hud-art";
 
 export function createRuntime(
@@ -36,6 +36,7 @@ export function createRuntime(
 
   function refresh() {
     const state = getState();
+    document.body.dataset.district = districtAt(state.level);
     plots = visiblePlots(state);
     plots.forEach((p, i) => {
       const btn = targets[i]!;
@@ -122,7 +123,7 @@ export function createRuntime(
     last = ms;
     const state = getState();
     try {
-      scene.draw(plots, weatherIdForState(state), time, state.camera.angle, state.camera.zoom);
+      scene.draw(plots, weatherIdForState(state), time, state.camera.angle, state.camera.zoom, districtAt(state.level));
     } catch (e) {
       if (canvas.hidden) throw e;
       console.warn("Three.js 暂时不可用", e);

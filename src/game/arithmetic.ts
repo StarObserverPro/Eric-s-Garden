@@ -1,4 +1,6 @@
 import type { CropId, PlotState } from "./model";
+import { sharingTask, type SharingTask } from "./sharing";
+export { initialPlacements } from "./sharing";
 
 export interface OrderLine {
   readonly crop: CropId;
@@ -50,11 +52,8 @@ export function countCare(plots: readonly PlotState[], matureStage: number): {
   };
 }
 
-/** Current orders supply 10 or 12 crops. Other small, exactly divisible orders
- * work without adding a resource economy, task generator, or answer input. */
 export function sharingBasketCount(total: number, level: number): number {
-  const preferred = total === 12 ? (level % 2 === 0 ? 3 : 4) : 2;
-  return [preferred, 2, 3, 4, 6].find((count) => total >= count && total % count === 0) ?? 0;
+  return sharingTask(total, level).targets.length;
 }
 
 export function orderTokens(order: BasketOrder): CropId[] {
@@ -80,10 +79,14 @@ export function countSharing(order: BasketOrder, sharing: SharingState | null, l
   baskets: readonly (readonly number[])[];
   unassigned: readonly number[];
   each: number;
+  /** Equal describes the arrangement, not necessarily the requested solution. */
   equal: boolean;
+  solved: boolean;
+  task: SharingTask;
 } {
   const tokens = orderTokens(order);
-  const count = sharingBasketCount(order.target, level);
+  const task = sharingTask(order.target, level);
+  const count = task.targets.length;
   const normalized = normalizeSharing(sharing, order, level);
   const baskets: number[][] = Array.from({ length: count }, () => []);
   const unassigned: number[] = [];
@@ -99,6 +102,9 @@ export function countSharing(order: BasketOrder, sharing: SharingState | null, l
     baskets,
     unassigned,
     each,
+    task,
+    solved: normalized !== null && unassigned.length === task.remaining &&
+      baskets.every((basket, index) => basket.length === task.targets[index]),
     equal: normalized !== null && unassigned.length === 0 && baskets.every((basket) => basket.length === each),
   };
 }

@@ -15,6 +15,15 @@
     <radialGradient id="toy-gold" cx=".24" cy=".18" r=".9">
       <stop stop-color="#fff998"/><stop offset=".6" stop-color="#ffda32"/><stop offset="1" stop-color="#ff9f19"/>
     </radialGradient>
+    <radialGradient id="toy-eggplant" cx=".31" cy=".34" r=".79">
+      <stop stop-color="#d99eff"/><stop offset=".56" stop-color="#a460e5"/><stop offset="1" stop-color="#6031b1"/>
+    </radialGradient>
+    <radialGradient id="toy-radish" cx=".32" cy=".21" r=".85">
+      <stop stop-color="#ff9baf"/><stop offset=".6" stop-color="#ff2f63"/><stop offset="1" stop-color="#c51356"/>
+    </radialGradient>
+    <radialGradient id="toy-onion" cx=".35" cy=".35" r=".8">
+      <stop stop-color="#ffdef0"/><stop offset=".56" stop-color="#e996c7"/><stop offset="1" stop-color="#ac4e88"/>
+    </radialGradient>
     <linearGradient id="toy-button" x2="0" y2="1">
       <stop stop-color="#fffdf0"/><stop offset=".8" stop-color="#fff0c4"/><stop offset="1" stop-color="#ffdc90"/>
     </linearGradient>
@@ -86,6 +95,59 @@
     <use href="#toy-top"/><use href="#toy-shine" x="21" y="45"/>
     <path d="M23 54V56M37 43V44M64 43V44M77 49V50M35 72L36 74M52 80V82M63 71L62 73" stroke="#ffe17d" stroke-width="4" stroke-linecap="round"/>
     <use href="#toy-smile" transform="translate(50 56)"/>
+  </symbol>
+  <symbol id="toy-crop-eggplant" viewBox="0 0 100 100">
+    <path d="M44 25C46 49 13 42 11 69C8 103 70 101 81 67Q91 36 68 21Z" fill="url(#toy-eggplant)" stroke="#702da6" stroke-width="2.4"/>
+    <path d="M52 21Q41 15 46 8Q57 1 61 18Q76 12 85 27L72 27Q78 36 70 40L60 29Q53 46 46 37L47 28Q33 36 32 26Q36 18 52 21Z" fill="url(#toy-leaf)" stroke="#288346" stroke-width="2.1" stroke-linejoin="round"/>
+    <use href="#toy-shine" x="21" y="64"/>
+    <use href="#toy-smile" transform="translate(49 65) rotate(-12)"/>
+  </symbol>
+  <symbol id="toy-crop-radish" viewBox="0 0 100 100">
+    <path d="M16 58Q20 76 43 86Q55 94 69 94Q56 87 58 80Q80 71 84 54Z" fill="#fff9ef" stroke="#e4b190" stroke-width="2.1" stroke-linejoin="round"/>
+    <ellipse cx="50" cy="52" rx="36" ry="26" fill="url(#toy-radish)" stroke="#d92155" stroke-width="2"/>
+    <g fill="url(#toy-leaf)" stroke="#328641" stroke-width="2">
+      <path d="M48 34C11 34 11 8 24 11Q37 11 48 34ZM52 34C91 34 89 8 76 11Q63 11 52 34Z"/>
+      <path d="M50 34C13-7 87-7 50 34Z"/>
+    </g>
+    <use href="#toy-shine" transform="translate(24 49) scale(.8)"/>
+    <use href="#toy-smile" transform="translate(50 57)"/>
+  </symbol>
+  <symbol id="toy-crop-pepper" viewBox="0 0 100 100">
+    <path d="M43 31Q41 9 60 4Q73 6 66 14Q53 14 56 32" fill="url(#toy-stem)" stroke="#229243" stroke-width="2"/>
+    <g fill="url(#toy-gold)" stroke="#ef9619" stroke-width="2">
+      <path d="M46 28Q8 13 10 50L17 75Q26 102 48 84Q72 103 83 75L90 51Q93 15 55 28Z"/>
+      <path d="M29 45C28 14 75 14 71 45L68 76C66 102 34 102 32 76Z"/>
+    </g>
+    <path d="M34 24Q45 18 51 25Q61 17 68 24Q62 38 51 31Q37 38 34 24Z" fill="url(#toy-stem)"/>
+    <path d="M17 44Q17 35 25 34M39 43L42 39M76 36L80 40" fill="none" stroke="#fffbe0" stroke-width="4.4" stroke-linecap="round"/>
+    <use href="#toy-smile" transform="translate(50 58) scale(1.12)"/>
+  </symbol>
+  <symbol id="toy-crop-cucumber" viewBox="0 0 100 100">
+    <path d="M24 35C13 12 42 4 56 21C66 32 80 50 77 75C72 105 34 97 35 72Q36 52 24 35Z" fill="url(#toy-stem)" stroke="#168354" stroke-width="2.2"/>
+    <path d="M39 19Q57-3 78 10Q72 32 39 19Z" fill="url(#toy-leaf)" stroke="#24943d" stroke-width="2"/>
+    <path d="M35 12C29 3 44 2 43 13C57 7 55 24 45 20C53 31 39 34 38 24C30 34 21 21 32 19C20 15 27 5 35 12Z" fill="url(#toy-gold)" stroke="#e8a51b" stroke-width="1.6" stroke-linejoin="round"/>
+    <circle cx="38" cy="18" r="3.4" fill="#fffeda"/>
+    <path d="M44 67L45 69M64 63L66 65M56 77L56 79M57 31L58 33" fill="none" stroke="#c0f467" stroke-linecap="round" stroke-width="4.6"/>
+    <use href="#toy-shine" transform="translate(32 39) scale(.57)"/>
+    <use href="#toy-smile" transform="translate(53 49) rotate(-12) scale(.82)"/>
+  </symbol>
+  <symbol id="toy-crop-broccoli" viewBox="0 0 100 100">
+    <path d="M30 52Q40 64 36 87Q51 99 65 87Q60 66 72 52Z" fill="url(#toy-leaf)" stroke="#40973b" stroke-width="2.1"/>
+    <path d="M49 81Q18 78 22 51Q46 56 49 81ZM51 81Q82 78 78 51Q54 56 51 81Z" fill="url(#toy-leaf)" stroke="#36954b" stroke-width="2"/>
+    <g fill="url(#toy-stem)" stroke="#178454" stroke-width="1.7">
+      <circle cx="50" cy="22" r="18"/><circle cx="31" cy="29" r="17"/><circle cx="69" cy="29" r="17"/>
+      <circle cx="22" cy="45" r="17"/><circle cx="78" cy="45" r="17"/>
+      <ellipse cx="50" cy="47" rx="29" ry="24" fill="url(#toy-leaf)"/>
+    </g>
+    <use href="#toy-shine" transform="translate(31 40) scale(.72)"/>
+    <use href="#toy-smile" transform="translate(50 49) scale(.98)"/>
+  </symbol>
+  <symbol id="toy-crop-onion" viewBox="0 0 100 100">
+    <path d="M47 31Q49 24 31 13Q46 6 51 21Q52 9 69 5Q65 17 54 28L54 35Z" fill="url(#toy-leaf)" stroke="#308d45" stroke-width="2"/>
+    <path d="M47 27C44 38 12 38 12 65C12 105 88 105 88 65C88 38 56 38 53 27Z" fill="url(#toy-onion)" stroke="#b65491" stroke-width="2.1"/>
+    <path d="M47 33Q7 74 42 91M53 33Q93 74 58 91M50 35L50 49" fill="none" stroke="#ffe9c7" stroke-opacity=".64" stroke-width="3.5" stroke-linecap="round"/>
+    <use href="#toy-shine" transform="translate(22 56) scale(.78)"/>
+    <use href="#toy-smile" transform="translate(50 65) scale(1.05)"/>
   </symbol>
   <symbol id="toy-number-tile" viewBox="0 0 80 110">
     <rect y="5" width="80" height="105" rx="23" fill="#d09b5a"/>

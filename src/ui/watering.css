@@ -1,0 +1,71 @@
+.garden-can, .garden-spray {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Pivot about the yellow nozzle of the same can used on the toolbar. */
+.garden-can .hud-art {
+  position: absolute;
+  left: 20%;
+  top: -13%;
+  width: 62%;
+  height: 62%;
+  transform-origin: 14% 26%;
+  animation: garden-tip var(--pour-time) ease-in-out both;
+}
+@keyframes garden-tip {
+  0% { opacity: 0; transform: scaleX(-1) rotate(-32deg); }
+  10%, 80% { opacity: 1; transform: scaleX(-1) rotate(-83deg); }
+  100% { opacity: 0; transform: scaleX(-1) rotate(-38deg); }
+}
+
+/* Each path has length 100. A finite string of drops travels down the arc. */
+.garden-spray {
+  --flight: 385ms;
+  --impact: calc(var(--pour-delay) + 238ms);
+}
+.garden-spray.quick-pour {
+  --flight: 182ms;
+  --impact: calc(var(--pour-delay) + 146ms);
+}
+.garden-spray path[pathLength] {
+  stroke-dasharray: 15 24 9 26 19 22 11 180;
+  animation: garden-pour var(--flight) linear calc(var(--pour-delay) + 65ms) both;
+}
+.garden-spray path:nth-child(even) { animation-delay: calc(var(--pour-delay) + 100ms); }
+.garden-spray.quick-pour path:nth-child(even) { animation-delay: calc(var(--pour-delay) + 82ms); }
+@keyframes garden-pour {
+  from { stroke-dashoffset: 130; }
+  to { stroke-dashoffset: -104; }
+}
+
+.garden-spray ellipse { animation: garden-ripple 412ms ease-out var(--impact) both; }
+@keyframes garden-ripple {
+  from { opacity: .95; transform: scale(.12); }
+  to { opacity: 0; transform: scale(1); }
+}
+.garden-spray circle {
+  fill: #84eaff;
+  stroke: #efffff;
+  stroke-width: 1.4;
+  animation: garden-splash 303ms linear var(--impact) both;
+}
+.garden-spray circle:nth-of-type(1) { --x: -37px; --y: -18px; }
+.garden-spray circle:nth-of-type(2) { --x: -21px; --y: -26px; animation-delay: calc(var(--impact) + 95ms); }
+.garden-spray circle:nth-of-type(3) { --x: 26px; --y: -21px; }
+.garden-spray circle:nth-of-type(4) { --x: 38px; --y: -14px; animation-delay: calc(var(--impact) + 70ms); }
+@keyframes garden-splash {
+  0% { opacity: 0; transform: translate(calc(var(--x) * .34), 0); animation-timing-function: ease-out; }
+  14% { opacity: 1; }
+  46% { opacity: 1; transform: translate(calc(var(--x) * .64), var(--y)); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: translate(var(--x), 5px) scale(.5); }
+}
+.garden-spray path[fill] { animation: garden-gleam 350ms ease-out calc(var(--impact) + 114ms) both; }
+@keyframes garden-gleam {
+  0%, 100% { opacity: 0; transform: scale(.1); }
+  42% { opacity: .97; transform: scale(1); }
+}

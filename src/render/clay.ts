@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import type { District } from "./view";
 
 const TAU = Math.PI * 2;
 const GRASS = -0.32;
+const landmarkX = -3.23, landmarkZ = -4.62;
 type Point = [x: number, y: number, z: number];
 type Ring = [height: number, radius: number, shade: number];
 
@@ -81,6 +83,20 @@ class ClayBatch {
       [r * Math.cos(TAU * i / segments), h, r * Math.sin(TAU * i / segments)], angles);
   }
 
+  // The forward billow is largest at mid-height. Pin the inner edge to
+  // the mast and roll the outside edge back as the sail tapers to its tip.
+  sail(side: number, color: number, width: number, height: number) {
+    const base = .34;
+    this.solid([0, base, 0], color, 16, [
+      [0, 0, .75], [0, .92, .82], [.04, 1, .94], [.24, .85, 1],
+      [.57, .51, 1], [.94, .105, 1], [1, 0, 1],
+    ], (i, t, r) => {
+      const a = TAU * i / 16, center = width * (1 - t) / 2;
+      const x = side * (.035 + center) + r * width * .5 * Math.cos(a);
+      return [x, height * t, .03 + .13 * Math.sin(t * Math.PI) + r * .085 * Math.sin(a)];
+    }, [0, 0, 0]);
+  }
+
   ball(center: Point, axes: Point, color: number, angles: Point = [0, 0, 0], segments = 8) {
     const [w, height, d] = axes;
     const rows = Math.ceil(segments * .58);
@@ -154,19 +170,31 @@ class ClayBatch {
     return mesh;
   }
 
-  meadow() {
+  meadow(district: District) {
     // Flat where props touch down, gently rising beyond the flower border.
     const n = 84;
-    const green = new THREE.Color(0x71b463);
+    const palette = {
+      meadow: [0xaac65f, 0x71b463], lake: [0xa0c777, 0x57b998],
+      valley: [0xb5c986, 0x60ac8c], festival: [0xe4ab69, 0xaeab65],
+    } as const;
+    const [light, shade] = palette[district];
+    const green = new THREE.Color(shade);
+    const sand = new THREE.Color(0xffdb90);
     const coordinate = (k: number) => 9 * (k - n / 2) / 30 + Math.sign(k - n / 2) * .21 * Math.max(0, Math.abs(k - n / 2) - 30) ** 2;
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
         const x = coordinate(i), z = coordinate(j);
         const wave = Math.sin(x * .43 + z * .61) * Math.sin(z * .59 - x * .17);
-        const rise = .55 * THREE.MathUtils.smoothstep(Math.hypot(x, z), 9, 16);
-        this.tint.setHex(0xaac65f).lerp(green, .43 + .38 * wave);
+        const distance = Math.hypot(x, z);
+        const rise = .55 * THREE.MathUtils.smoothstep(distance, 9, 16);
+        const edge = Math.max(0, distance - 6.6);
+        const shore = district === "lake"
+          ? THREE.MathUtils.smoothstep(-z + .17 * Math.sin(1.7 * x), 3.21, 3.96) : 0;
+        this.tint.setHex(light).lerp(green, .43 + .38 * wave);
+        if (shore) this.tint.lerp(sand, 1 - Math.abs(shore - .5) * 2);
         const gap = Math.hypot(Math.max(0, Math.abs(x) - 3.47), Math.max(0, Math.abs(z) - 2.65));
-        this.vertex(x, GRASS + rise * (1 + wave), z, .53 + .47 * THREE.MathUtils.smoothstep(gap, -.15, .64));
+        const y = GRASS + rise * (1 + wave) - Math.min(54, edge * edge * .94) - shore * .52;
+        this.vertex(x, y, z, .53 + .47 * THREE.MathUtils.smoothstep(gap, -.15, .64));
         const p = i + (n + 1) * j;
         if (i && j) this.indices.push(p, p - n - 1, p - 1, p - 1, p - n - 1, p - n - 2);
       }
@@ -195,7 +223,7 @@ function windmill(group: THREE.Group, material: THREE.Material) {
   }
   tower.ball([0, 1.59, .83], [.14, .14, .21], 0xa8532d);
   const mill = tower.mesh(group, material, "Strawberry windmill");
-  mill.position.set(-4.52, GRASS, -4.29);
+  mill.position.set(landmarkX, GRASS, landmarkZ);
   mill.rotation.y = .29;
   for (let i = 0; i < 4; i++) {
     const angle = i * TAU / 4;
@@ -237,7 +265,7 @@ function groundContacts(group: THREE.Group, marks: [number, number, number, numb
   group.add(shade);
 }
 
-export function makeClay() {
+export function makeClay(district: District = "meadow") {
   const group = new THREE.Group();
   group.name = "Modelling clay garden";
   let seed = 371;
@@ -246,7 +274,8 @@ export function makeClay() {
   const soil = new ClayBatch(), grass = new ClayBatch(), props = new ClayBatch();
   const clay = thumbprints(random);
   const contacts: [number, number, number, number][] = [];
-  grass.meadow();
+  const lake = district === "lake";
+  grass.meadow(district);
   grass.mesh(group, clay, "Pressed meadow", false);
   soil.pad([0, -.22, 0], [7.03, .31, 5.38], .44, 0xffaf57, [0, 0, 0], true);
   soil.pad([0, -.14, 0], [6.62, .16, 4.98], .32, 0x854429, [0, 0, 0], true);
@@ -282,8 +311,10 @@ export function makeClay() {
       props.ball(at(t, .59, .086), [.042, .042, .025], 0xae643b, [0, yaw, 0], 6);
     }
   }
-  fence(-1.28, -4.19, 8, .12);
-  fence(2.71, -4.17, 6, -.105);
+  if (!lake) {
+    fence(-.79, -4.19, 6, .12);
+    fence(2.71, -4.17, 6, -.105);
+  }
   fence(5.08, -2.26, 5, -1.34);
   fence(5.36, .82, 5, -1.65);
   fence(-5.44, -.45, 8, 1.52);
@@ -336,6 +367,7 @@ export function makeClay() {
   const patches: Point[] = [[-4.1, 3.08, 1.23], [4.26, -3.06, 1.1], [-4.2, -1.71, .8],
     [3.95, 2.46, .8], [-2.38, -3.56, .75], [2.88, 3.63, 1.12]];
   for (const [x, z, s] of patches) {
+    if (lake && z < -2.7) continue;
     toadstool(x, z, s);
     toadstool(x - s * .32, z + s * .26, s * .66);
     tuft(x - .19, z + .36, .44);
@@ -344,6 +376,7 @@ export function makeClay() {
     const a = TAU * (i + random() * .47) / 23;
     const dist = 1 / Math.max(Math.abs(Math.cos(a)) / 4.32, Math.abs(Math.sin(a)) / 3.45);
     const x = Math.cos(a) * dist, z = Math.sin(a) * dist;
+    if (lake && z < -2.92) continue;
     if (z > 2.68 && Math.abs(x - .61) < 1.18) continue;
     const color = pick([0xffffff, 0xffdf57, 0xff91a7, 0xfff8ed]);
     tuft(x - .23, z, .48 + .28 * random());
@@ -354,6 +387,7 @@ export function makeClay() {
   for (let i = 0; i < 110; i++) {
     const a = TAU * random(), r = 3.25 + random() * 3.08;
     const x = r * Math.cos(a), z = r * Math.sin(a);
+    if (lake && z < -2.98) continue;
     if (Math.abs(x) < 3.76 && Math.abs(z) < 2.93) continue;
     if (z > 2.68 && Math.abs(x - .38 - .82 * Math.sin((z - 3.15) * .94)) < .74) continue;
     tuft(x, z, .13 + .28 * random());
@@ -364,6 +398,7 @@ export function makeClay() {
     if (Math.sin(a) > 0 && Math.abs(Math.cos(a)) < .26) continue;
     const r = 7.46 + random() * .83;
     const x = Math.cos(a) * r, z = Math.sin(a) * r * .82;
+    if (lake && z < -2.45) continue;
     const h = .76 + random() * .62;
     const base = GRASS - .53;
     props.ball([x, base, z], [1.5, h, 1.42], pick([0x3d9958, 0x4aae6a, 0x45a752]), [0, -a, 0], 16);
@@ -382,13 +417,145 @@ export function makeClay() {
       const bx = .87 * x - j * .68 * Math.sin(a), bz = .87 * z + j * .68 * Math.cos(a);
       if (Math.hypot(bx, bz) < 5.55) contacts.push([bx, bz, 1.02, 1.04]);
       const ht = h * (.41 + .31 * random());
-      const nearMill = Math.hypot(bx + 4.54, bz + 4.46) < 1.5;
+      const nearMill = Math.hypot(bx - landmarkX, bz - landmarkZ) < 1.5;
       props.ball([bx, GRASS - .2, bz], [.78, ht * (nearMill ? .45 : 1), .82],
         pick([0x6db661, 0x71af47, 0x82c15a, 0x96c648]), [0, a, 0], 12);
     }
   }
+  let update = (_seconds: number) => {};
+  if (lake) update = lakeside(group, props, clay);
+  else if (district === "valley") highland(props);
+  else if (district === "festival") update = festival(group, props);
+  else {
+    const rotor = windmill(group, clay);
+    update = seconds => { rotor.rotation.z = .53 - seconds * .53; };
+  }
   props.mesh(group, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78 }), "Flowers, path and rails");
   groundContacts(group, contacts);
-  const rotor = windmill(group, clay);
-  return { group, update(seconds: number) { rotor.rotation.z = .53 - seconds * .53; } };
+  return { group, update };
+}
+
+function lakeside(group: THREE.Group, props: ClayBatch, clay: THREE.Material) {
+  const water = GRASS - .14;
+  props.pad([0, water - .091, -5.5], [15, .18, 5.3], .92, 0x6bccdc);
+  // A scalloped distant bank closes the edge of the water from wide angles.
+  for (let i = -6; i <= 6; i++) {
+    props.ball([1.18 * i, water - .4, -7.92 + .26 * Math.sin(i * 1.7)],
+      [1.17, .96 + .22 * Math.cos(i * 2.26), .99], i % 2 ? 0x69b6a0 : 0x82c59c, [0, 0, 0], 14);
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      props.ball([side * (6.47 + i * .27), water - .41, -3.35 - 1.08 * i],
+        [1.26, 1.24 - .1 * i, 1.18], i % 2 ? 0x63b685 : 0x85c36c, [0, 0, 0], 14);
+    }
+  }
+  for (let i = 0; i < 39; i++) {
+    const x = 6.55 * Math.sin(i * 12.821), z = -3.84 - (i * .711) % 3.76;
+    props.ball([x, water, z], [.11 + (i % 5) * .056, .014, .035], i % 3 ? 0xaceef0 : 0xe8fcfb);
+  }
+  for (const x of [-4.63, -.3, 2.3, 4.09]) {
+    const z = -3.62 + .18 * Math.sin(1.7 * x);
+    for (let i = 0; i < 4; i++) {
+      const h = .28 + i * .096, dx = x + i * .12;
+      props.ball([dx, water + .22 * h, z], [.055, .88 * h, .053], 0x659947, [0, 0, .51 - i * .22]);
+    }
+    props.ball([x + .435, water + .59, z], [.082, .18, .086], 0xae5727, [0, 0, -.16]);
+    props.ball([x - .5, water + .011, z - .56], [.32, .035, .27], 0x77b95b);
+    for (let j = 0; j < 5; j++) {
+      const a = TAU * j / 5;
+      props.ball([x - .5 + .065 * Math.sin(a), water + .112, z - .56 + .065 * Math.cos(a)],
+        [.066, .135, .05], 0xffb1c8, [.61, a, 0]);
+    }
+  }
+  const vessel = new ClayBatch();
+  vessel.ball([0, .096, 0], [1.04, .292, .468], 0xe76a4c, [0, 0, 0], 24);
+  vessel.ball([0, .226, 0], [1.02, .145, .467], 0xffebac, [0, 0, 0], 24);
+  vessel.ball([0, .843, 0], [.049, 1.04, .049], 0xbd7441);
+  vessel.sail(-1, 0xfffcdf, .855, 1.38);
+  vessel.sail(1, 0xffbb32, .706, 1.04);
+  vessel.ball([.14, 1.75, 0], [.2, .092, .055], 0xed583c, [0, 0, -.12], 12);
+  const boat = vessel.mesh(group, clay, "Apricot sailboat");
+  boat.position.set(-2.98, water, -4.82);
+  boat.rotation.y = -.19;
+  return (seconds: number) => {
+    boat.position.y = water + .028 * Math.sin(seconds * 1.93);
+    boat.rotation.z = .06 * Math.sin(seconds * 1.51);
+  };
+}
+
+function highland(props: ClayBatch) {
+  // Mountain feet disappear into the rounded outer edge of the meadow.
+  for (let i = 0; i < 8; i++) {
+    const x = (i - 3.5) * 2, h = 1.99 + .6 * Math.sin(4.83 * i);
+    const z = -7.8 + .25 * Math.cos(5.14 * i);
+    props.turn([x, GRASS, z], i % 2 ? 0x87acbd : 0x759baf,
+      [[-1.3, 0, .8], [-1.3, 2.56, .85], [.31 * h, 1.23, .96], [.68 * h, .57, 1], [.82 * h, 0, 1]], 14);
+    props.turn([x, GRASS, z], 0xeefaff, [
+      [.58 * h, 0, .85], [.58 * h, .81, .91], [.61 * h, .86, 1], [.7 * h, .62, 1],
+      [.93 * h, .24, 1], [h, .12, 1], [h, 0, 1],
+    ], 14);
+  }
+  for (const [x, z, h] of [
+    [-5.6, -2.96, 1.85], [-5.1, -3.61, 1.27], [-4.82, -4.54, 2.38],
+    [-2.16, -4.84, 1.25], [-1.62, -5.47, 1.82], [1.32, -4.83, 1.6],
+    [2.76, -5.2, 2.23], [3.55, -4.93, 1.94], [3.98, -4.45, 1.33],
+    [5.62, -.78, 1.76], [5.83, .22, 1.22], [-5.58, 1.53, 1.28],
+  ] as const) {
+    props.pad([x, GRASS + .21, z], [.2, .5, .2], .07, 0x8d5938);
+    for (let i = 0; i < 3; i++) {
+      const w = h * (.28 - i * .04);
+      props.turn([x, GRASS + .26 + .211 * i * h, z], [0x317c74, 0x419586, 0x62ae8a][i]!, [
+        [-.05, 0, .55], [0, w * .92, .79], [.083, w, .93], [.115, w * .98, 1],
+        [.412 * h, w * .23, 1], [.44 * h, 0, 1],
+      ], 12);
+    }
+  }
+  const x = landmarkX, z = landmarkZ;
+  props.pad([x, GRASS + .53, z], [1.48, 1.12, 1.18], .136, 0xffce7e);
+  props.pad([x + .51, GRASS + 1.47, z - .26], [.31, .85, .31], .058, 0xad6b49);
+  for (const side of [-1, 1]) {
+    props.pad([x + side * .45, GRASS + 1.36, z], [1.29, .22, 1.6], .11, 0xde6147, [0, 0, -.65 * side]);
+    props.pad([x + side * .46, GRASS + .61, z + .59], [.29, .37, .07], .032, 0x517e9d);
+  }
+  props.pad([x, GRASS + .34, z + .59], [.4, .73, .125], .06, 0x995333);
+  props.ball([x + .116, GRASS + .34, z + .666], [.041, .041, .038], 0xffc72e);
+  props.ball([x, GRASS + 1.05, z], [.68, .493, .58], 0xffce7e, [0, 0, 0], 16);
+}
+
+// Ceramic poles and a sagging thread hung with pleated paper lanterns.
+// A shared unlit batch gives all the bulbs a gentle pulse in one draw call.
+function festival(group: THREE.Group, props: ClayBatch) {
+  const bulbs = new ClayBatch();
+  const z = -3.92;
+  const wire = (x: number) => GRASS + 1.28 + .046 * x * x;
+  for (const x of [-4, 4]) {
+    props.pad([x, GRASS + 1.02, z], [.124, 2.22, .124], .05, 0xae5b37);
+    props.ball([x, GRASS + 2.14, z], [.186, .18, .186], 0xffc055);
+  }
+  for (let i = 0; i < 44; i++) {
+    const x = (i + .5) * 8 / 44 - 4;
+    props.pad([x, wire(x), z], [.215, .034, .034], .014, 0x92553c, [0, 0, Math.atan(.092 * x)]);
+  }
+  for (let i = 0; i < 11; i++) {
+    const x = (i - 5) * .71, y = wire(x) - .074;
+    const color = [0xf77355, 0xffb631, 0xe9637f, 0x4ac3b4][i % 4]!;
+    props.pad([x, y, z], [.186, .155, .185], .045, 0xbd7336);
+    props.turn([x, y, z], color, [
+      [-.49, 0, .7], [-.478, .128, .81], [-.41, .211, .94], [-.297, .267, 1],
+      [-.19, .267, 1], [-.09, .211, 1], [-.02, .127, .97], [-.02, 0, .86],
+    ], 14);
+    bulbs.ball([x, y - .246, z], [.272, .107, .272], 0xffeb96, [0, 0, 0], 14);
+    props.ball([x, y - .532, z], [.056, .126, .056], 0xf5a13b);
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = side * (3.97 + .27 * i), z = .8 + .76 * i;
+      props.pad([x, GRASS + .15, z], [.32, .32, .32], .09, 0xab562e);
+      bulbs.ball([x, GRASS + .47, z], [.214, .232, .214], 0xffdf82, [0, 0, 0], 12);
+      props.ball([x, GRASS + .69, z], [.252, .097, .252], 0xe35544);
+    }
+  }
+  const light = new THREE.MeshBasicMaterial({ vertexColors: true });
+  bulbs.mesh(group, light, "Peach festival lamps", false);
+  return (seconds: number) => { light.color.setScalar(1.14 + .13 * Math.sin(seconds * 2.34)); };
 }

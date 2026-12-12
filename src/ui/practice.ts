@@ -1,4 +1,5 @@
 import { basketOrder, canAdvance, LEVEL_GOAL, LEVELS, MAX_STAGE, type GameState } from "../game/model";
+import { growthProblem } from "../game/growth-problems";
 import { countCare } from "../game/arithmetic";
 import {
   answer, deal, expression, operators, pickingProblem, ROUND_SIZE, withChoices, type Focus, type Question, type Range,
@@ -12,7 +13,7 @@ import { button, el, explanation, hintText, picture } from "./practice-visual";
 import { fillPrompt } from "./prompt";
 import "./practice.css";
 
-const rangeLabels = new Map<Range, string>([["garden", "我的菜园"], [20, "20 以内"], [100, "100 以内"]]);
+const rangeLabels = new Map<Range, string>([["garden", "我的菜园"], [20, "20 以内"], [100, "99 以内"]]);
 const focusLabels: Record<Focus, string> = {
   all: "混合", addSub: "加减", mulDiv: "乘除", steps: "两步题", "+": "+ 加法", "−": "− 减法", "×": "× 乘法", "÷": "÷ 除法",
 };
@@ -34,7 +35,7 @@ function levelStars(state: GameState) {
 }
 
 export function mountPractice(
-  getGarden: () => GameState, book: PracticeBook, onCorrect: () => void, advance: () => void,
+  getGarden: () => GameState, book: PracticeBook, onCorrect: () => void, advance: () => void, grow: () => void,
 ) {
   const dialog = document.querySelector<HTMLDialogElement>("#practiceDialog")!;
   const page = document.querySelector<HTMLElement>("#practicePage")!;
@@ -48,7 +49,7 @@ export function mountPractice(
   const meter = dialog.querySelector<HTMLElement>(".level-meter b")!;
   let level = getGarden().level;
   let round = start([]);
-  let paused: { round: ReturnType<typeof start>; id: string } | undefined;
+  let paused: { round: ReturnType<typeof start>; id: string; growth: boolean } | undefined;
   let context = "";
   let origin: HTMLButtonElement | undefined;
   let selecting = false;
@@ -68,10 +69,11 @@ export function mountPractice(
 
   function liveStory(garden: GameState) {
     if (!garden.level) return;
-    const problem = pickingProblem(garden);
+    const growth = growthProblem(garden);
+    const problem = growth ?? pickingProblem(garden);
     if (!problem) return;
-    const id = `pick-${garden.level}-${problem.b}`;
-    if (!book.credited.includes(id)) return { problem, id };
+    const id = growth ? `grow-${garden.level}-${garden.round}` : `pick-${garden.level}-${problem.b}`;
+    if (!book.credited.includes(id)) return { problem, id, growth: !!growth };
   }
 
   // Tool changes and camera movement do not shuffle the problem on the sign.
@@ -88,6 +90,8 @@ export function mountPractice(
     sign.querySelector(".go span")!.textContent = garden.levelCorrect || garden.completed ? "继续答题" : "去答题";
     const story = liveStory(garden);
     sign.classList.toggle("story", !!story);
+    sign.classList.toggle("growth", !!story?.growth);
+    sign.querySelector(".math-note")!.textContent = story?.growth ? "长大前算一算" : "数学闯关";
     if (story) {
       fillPrompt(headline, story.problem.prompt);
       sign.removeAttribute("aria-label");
@@ -113,8 +117,8 @@ export function mountPractice(
     origin = from;
     const story = !from && liveStory(getGarden());
     if (story) {
-      paused = { round, id: story.id };
-      round = start([withChoices(story.problem, Math.random, 20)]);
+      paused = { round, id: story.id, growth: story.growth };
+      round = start([withChoices(story.problem)]);
     } else if (from) {
       from.closest("dialog")!.close();
       // These two explicitly labelled shortcuts always refer to this order.
@@ -137,6 +141,7 @@ export function mountPractice(
   close.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     cancelSpeech();
+    const growNow = paused?.growth && round.attempt.solved;
     if (paused) {
       round = paused.round;
       paused = undefined;
@@ -147,6 +152,7 @@ export function mountPractice(
       origin = undefined;
       round = start([]);
     } else sign.focus({ preventScroll: true });
+    if (growNow) grow();
     refresh();
   });
   choose.addEventListener("click", () => { selecting = !selecting; render(); });
@@ -220,13 +226,8 @@ export function mountPractice(
       if (!canAdvance(getGarden())) return;
       paused = undefined;
       origin = undefined;
-      // Advancing directly from a math problem should keep the next question in view.
+      dialog.close();
       advance();
-      if (getGarden().completed) {
-        dialog.close();
-        return;
-      }
-      render();
     });
   }
 
@@ -251,6 +252,12 @@ export function mountPractice(
     actions.append(back, next);
     recap.append(stars, title);
     if (canAdvance(getGarden())) recap.append(nextLevelButton());
+    else if (!getGarden().completed && !basketOrder(getGarden()).complete) {
+      recap.append(el("p", "", getGarden().planted ? "收齐这篮菜后，再做一道收获题吧！" : "回菜园播种吧，收齐后还有收获题！"));
+      back.classList.add("practice-primary");
+      next.classList.remove("practice-primary");
+      next.classList.add("practice-option");
+    }
     recap.append(review, actions, notebook());
     page.append(recap);
   }
@@ -284,7 +291,7 @@ export function mountPractice(
       const independent = !attempt.wrong.length && !attempt.hint;
       round.independent.push(independent);
       const milestone = recordSolution(book, p, independent, paused?.id);
-      saveResult(milestone, () => render(canAdvance(getGarden()) ? ".math-advance" : ".practice-next"));
+      saveResult(milestone, () => render(canAdvance(getGarden()) ? ".math-advance" : paused ? ".garden-resume" : ".practice-next"));
     } else {
       flagForReview(book, p);
       save();
@@ -352,8 +359,11 @@ export function mountPractice(
   function next() {
     if (!round.attempt.solved) return;
     if (paused) {
+      // Going on to extra practice after solving a growth question still grows the plants.
+      const growth = paused.growth;
       round = paused.round;
       paused = undefined;
+      if (growth) grow();
       if (!current()) return practiceAgain();
     }
     if (round.attempt.solved) {
@@ -388,15 +398,17 @@ export function mountPractice(
       const point = el("span", "answer-point", "+1");
       point.prepend(hudArtImage("reward-star", "answer-star"));
       feedback.append(point, el("span", "", explanation(p)));
-      const advance = button(!paused && round.index + 1 === round.questions.length ? "本组小结" : "下一题 →", "practice-primary practice-next", next);
+      const advance = button(!paused && round.index + 1 === round.questions.length ? "本组小结" : "下一题", "practice-primary practice-next", next);
       work.append(feedback);
       if (canAdvance(getGarden())) {
         const actions = el("div", "advance-actions");
         actions.append(advance, nextLevelButton());
         work.append(actions);
-      } else if (paused) {
+      } else if (paused || (!origin && !getGarden().completed && !basketOrder(getGarden()).complete && getGarden().levelCorrect >= LEVEL_GOAL)) {
         const actions = el("div", "advance-actions");
-        actions.append(button("回去收菜", "practice-option", () => dialog.close()), advance);
+        const label = paused?.growth ? "长大" : paused ? "继续收菜" : getGarden().planted ? "回菜园" : "去播种";
+        const back = button(label, "practice-primary garden-resume", () => dialog.close());
+        actions.append(advance, back);
         work.append(actions);
       } else work.append(advance);
     } else {
@@ -414,7 +426,7 @@ export function mountPractice(
         render(".practice-toggle");
       });
       tools.append(read, helpBtn, toggle);
-      const message = isDiv && turns ? `分了 ${turns} 轮，每篮 ${turns} 棵，还剩 ${p.a - turns * p.b} 棵。`
+      const message = isDiv && turns ? p.perTurn?.(turns) ?? `分了 ${turns} 轮，每篮 ${turns} 棵，还剩 ${p.a - turns * p.b} 棵。`
         : hint ? hintText(p) : pad ? "填好数字，再按确定。" : "选一个答案。";
       feedback.textContent = notice && hint ? `${notice} ${message}` : notice || message;
       if (notice) feedback.classList.add("try-again");
@@ -426,6 +438,8 @@ export function mountPractice(
   function render(focus = "") {
     cancelSpeech();
     meter.textContent = String(getGarden().stars);
+    dialog.dataset.mode = paused?.growth ? "grow" : paused ? "pick" : "practice";
+    choose.hidden = !!paused;
     choose.textContent = selecting ? "返回" : "选题";
     page.replaceChildren();
     const p = current();
@@ -459,7 +473,14 @@ export function mountPractice(
     }
   });
 
-  return { refresh, credit(id: string) {
+  function offerStory(phase: "grow" | "pick") {
+    const story = liveStory(getGarden());
+    if (!story || story.growth !== (phase === "grow")) return false;
+    open();
+    return true;
+  }
+
+  return { refresh, offerStory, credit(id: string) {
     if (book.credited.includes(id)) return false;
     saveResult(creditAnswer(book, id));
     return true;

@@ -65,6 +65,12 @@ const shapes = {
   corn: [.478, 1.55, 0xffce28, .30, .41],
   lettuce: [.54, 1.14, 0xc4ec39, .46, .38],
   strawberry: [.59, 1.22, 0xff2751, .43, .36],
+  eggplant: [.55, 1.30, 0xb768ff, .20, .40],
+  radish: [.59, 1.10, 0xff285d, .54, .38],
+  pepper: [.61, 1.21, 0xffd21b, .38, .39],
+  cucumber: [.415, 1.46, 0x53cc6a, .26, .45],
+  broccoli: [.53, .89, 0x6ad951, .33, .40],
+  onion: [.65, 1.26, 0xe185bd, .21, .415],
 } as const;
 
 function kernels(a: number, h: number) {
@@ -78,7 +84,7 @@ function inflate(film: Film, crop: CropId): Surface {
   const color = new Color(pigment), groove = new Color(0xd8750a), shade = new Color();
   const skin: Surface = (a, lat, lift = 0) => {
     const h = sin(lat), c = Math.max(0, cos(lat));
-    let r = c, y = h, x = 0;
+    let r = c, y = h, x = 0, z = 0;
     switch (crop) {
       case "carrot":
         r = pow(c, 1.08) * (.90 + .56 * h);
@@ -103,19 +109,55 @@ function inflate(film: Film, crop: CropId): Surface {
       case "strawberry":
         r = c * (.92 + .48 * h);
         y *= 1 - .12 * Math.max(h, 0) ** 12;
+        break;
+      case "eggplant":
+        // Leave a wide cheek below the neck and sweep the end to one side.
+        r = pow(c, .73) * (.92 - .40 * h);
+        x = -.0625 * (1 - h) ** 2 + .045 * c;
+        break;
+      case "radish":
+        r = c * (.88 + .47 * h) * (1 - .72 * Math.max(0, -h) ** 4);
+        x = .32 * Math.max(0, -h) ** 8;
+        z = .39 * Math.max(0, -h) ** 3;
+        break;
+      case "pepper":
+        r = pow(c, .53) * (.94 + .13 * h + .084 * cos(5 * a));
+        y *= 1 - .22 * h ** 14 + .064 * cos(5 * a) * c;
+        y -= .062 * (1 - h);
+        break;
+      case "cucumber":
+        r = pow(c, .48) * (.96 - .045 * h + .021 * cos(8 * a));
+        x = .17 * c * c - .035 * h - .09;
+        break;
+      case "broccoli":
+        // The printed face sits on the front floret, above the pale stalk.
+        r = c * (1 + .045 * cos(5 * a) * c);
+        y += 1;
+        break;
+      case "onion":
+        r = c * (.84 - .52 * h + .022 * cos(a * 10)) * (1 - .54 * Math.max(0, h) ** 2);
+        y *= 1 - .09 * Math.max(0, -h) ** 10;
+        y -= .09;
+        break;
     }
     if (crop === "pumpkin") y -= .06 * (1 - h);
     const radius = width * r + c * lift;
-    return new Vector3(x + sin(a) * radius, height * .5 * (1 + y) + h * lift, cos(a) * radius);
+    return new Vector3(x + sin(a) * radius, height * .5 * (1 + y) + h * lift, z + cos(a) * radius);
   };
   const around = crop === "corn" ? 60 : crop === "pumpkin" ? 64 : 40;
   film.loft(around, crop === "corn" ? 54 : 24, (a, t) => {
     const h = 2 * t - 1;
-    const tint = crop === "corn" ? shade.copy(color).lerp(groove, .35 * kernels(a, h)) : color;
+    const tint = shade.copy(color);
+    if (crop === "corn") tint.lerp(groove, .35 * kernels(a, h));
+    if (crop === "radish") tint.lerp(cream, Math.max(0, Math.min(1, (.15 - h) * 5)));
+    if (crop === "onion") tint.lerp(cream, .09 + .23 * (1 - cos(10 * a)) * t);
+    if (crop === "eggplant") tint.lerp(plum, .85 * t ** 2);
     return film.point(skin(a, Math.asin(h)), tint, .67 + .38 * t);
   });
   return skin;
 }
+
+const cream = new Color(0xfff6de), plum = new Color(0x6224c1);
 
 // Inflated leaf following a quadratic midrib. The elliptical section turns
 // with the tangent. A curved crease separates two softly padded halves.
@@ -145,6 +187,27 @@ function stem(film: Film, y: number, h: number, w: number, curve: number) {
     return film.point(new Vector3(curve * t * t + sin(a) * r, y + h * t, cos(a) * r),
       green, .50 + .55 * t);
   });
+}
+
+function broccoliHead(body: Film) {
+  // A branching, flared base supports a crown of six lobed outer florets.
+  const stalk = new Color(0xbdeb66);
+  body.loft(20, 12, (a, t) => {
+    const r = (.23 + .29 * t ** 3) * pow(4 * t * (1 - t), .1) * (1 + .055 * cos(a * 5));
+    return body.point(new Vector3(r * sin(a), .86 * t, r * cos(a)), stalk, .79 + .21 * t);
+  });
+  for (let i = 0; i < 6; i++) {
+    const angle = (i + .5) * PI / 3;
+    const color = new Color(i % 2 ? 0x2bb666 : 0x17a15c);
+    body.loft(20, 12, (a, t) => {
+      const h = t * 2 - 1, c = sqrt(1 - h * h);
+      const r = .318 * c * (1 + .07 * c * cos(a * 5 + i));
+      return body.point(new Vector3(
+        .385 * sin(angle) + r * sin(a), .872 - .125 * cos(angle) + .323 * h,
+        .385 * cos(angle) + r * cos(a) - .21,
+      ), color, .53 + .58 * t);
+    });
+  }
 }
 
 function crown(body: Film, crop: CropId) {
@@ -182,6 +245,38 @@ function crown(body: Film, crop: CropId) {
           -.133, .32, .14, .185);
       }
       break;
+    case "eggplant":
+      stem(body, 1.18, .37, .078, -.122);
+      for (let i = 0; i < 5; i++) {
+        leaf(body, i % 2 ? 0x67c436 : 0x34a946, i * 2 * PI / 5, 1.29, .38, -.20, .057, .149, .082);
+      }
+      break;
+    case "radish":
+      for (const s of [-1, 1]) {
+        leaf(body, 0x5fc238, s * 1.6, 1.01, .5, .32, .062, .243, .111, .16);
+      }
+      leaf(body, 0x83d32e, 2.89, 1.04, .2, .51, .05, .195, .11, .12);
+      break;
+    case "pepper":
+      stem(body, 1.01, .44, .109, .143);
+      for (let i = 0; i < 5; i++) {
+        leaf(body, 0x579f2f, i * 2 * PI / 5, 1.08, .31, .05, .045, .123, .058);
+      }
+      break;
+    case "cucumber":
+      leaf(body, 0x82cf30, 1.92, 1.37, .43, .17, .062, .196, .087, .088);
+      for (let i = 0; i < 5; i++) {
+        leaf(body, 0xffcc20, i * 2 * PI / 5, 1.42, .236, .039, .051, .083, .058);
+      }
+      break;
+    case "broccoli":
+      broccoliHead(body);
+      for (const s of [-1, 1]) leaf(body, 0x7cd840, s * 1.2, .13, .54, .48, -.075, .166, .092);
+      break;
+    case "onion":
+      leaf(body, 0x6fbd33, -1.66, 1.08, .255, .306, .03, .105, .084);
+      leaf(body, 0x8cd743, 1.84, 1.09, .285, .42, .061, .088, .079);
+      break;
   }
 }
 
@@ -207,7 +302,7 @@ function printFace(root: Group, crop: CropId, skin: Surface) {
     }
   }
 
-  const wide = crop === "corn" || crop === "carrot";
+  const wide = crop === "corn" || crop === "carrot" || crop === "cucumber" || crop === "onion";
   for (const s of [-1, 1]) {
     const x = spacing * s;
     patch(eyes, dark, x, level, wide ? .125 : .103, wide ? .118 : .138);
@@ -235,6 +330,14 @@ function printFace(root: Group, crop: CropId, skin: Surface) {
       patch(ink, 0xd94107, s * .63, -.20, .31, .041, .01);
     }
     patch(ink, 0xda440a, -.20, -.494, .38, .04);
+  } else if (crop === "cucumber") {
+    for (let j = 0; j < 5; j++) {
+      for (let i = 0; i < 10; i++) {
+        const a = (i + (j % 2) * .5) * PI / 5, lat = -.85 + j * .4;
+        if (lat > -.2 && cos(a) > .35) continue;
+        patch(ink, 0xc6ea63, a, lat, .081, .057, 0, 0, .011, 6);
+      }
+    }
   } else if (crop === "strawberry") {
     for (let row = 0; row < 6; ++row) {
       for (let i = 0; i < 13; ++i) {

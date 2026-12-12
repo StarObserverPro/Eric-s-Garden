@@ -86,7 +86,7 @@ with chromium() as browser:
             click(".practice-next")
             assert saved(page)["stars"] == 2
             assert not saved(page, BOOK)["review"]
-            click(".practice-summary-actions .practice-primary")
+            click(".practice-summary-actions button:last-child")
             seen = set()
             for i in range(5):
                 question, n = problem(page)
@@ -99,7 +99,7 @@ with chromium() as browser:
                 click(f'.practice-choice:text-is("{n}")')
                 assert page.locator(".practice-equation").get_attribute("aria-label") == f"{question} = {n}"
                 assert saved(page)["stars"] == 3 + i
-                assert page.locator(".math-advance").is_visible() == (i >= 2)
+                assert not page.locator(".math-advance").count()
                 click(".practice-next")
             assert seen == set("+−×÷")
             assert page.locator(".practice-facts > div").count() == 5
@@ -148,7 +148,7 @@ with chromium() as browser:
             page.once("dialog", lambda dialog: dialog.accept())
             click("#resetBtn")
             assert saved(page, BOOK)["flowers"] == 0 and not saved(page, BOOK)["review"]
-            # A complete level of correct answers works without a single farming action.
+            # Five answers accumulate credit but may no longer bypass a garden or its harvest task.
             click("#practiceBtn")
             for i in range(5):
                 _, n = problem(page)
@@ -158,9 +158,10 @@ with chromium() as browser:
                     assert not page.locator(".math-advance").count()
                     click(".practice-next")
             assert not saved(page)["planted"] and not saved(page)["harvested"]
-            click(".math-advance")
-            assert saved(page)["level"] == 1 and saved(page)["levelCorrect"] == 0
+            assert not page.locator(".math-advance").count()
+            click(".garden-resume")
+            assert page.locator("#gardenNext").is_hidden()
+            assert saved(page)["level"] == 0 and saved(page)["levelCorrect"] == 5
             assert saved(page)["stars"] == 5
-            assert page.locator("#practiceDialog[open] .practice-task").is_visible()
-            assert not page.locator(".practice-equation").count()
-            check_layout(page)
+            click("#growBtn")
+            assert saved(page)["planted"] and saved(page)["stars"] == 5

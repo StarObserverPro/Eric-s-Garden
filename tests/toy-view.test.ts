@@ -30,7 +30,7 @@ describe("toy garden projection", () => {
     for (const tall of [false, true]) {
       const forms = Object.keys(CROPS).map(crop => seedling(crop as CropId, tall).leaves
         .map(l => [l.angle, l.base, l.width, l.reach, l.rise]));
-      expect(new Set(forms.map(form => JSON.stringify(form))).size).toBe(6);
+      expect(new Set(forms.map(form => JSON.stringify(form))).size).toBe(Object.keys(CROPS).length);
     }
   });
 
