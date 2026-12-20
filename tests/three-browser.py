@@ -134,6 +134,11 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         click('[aria-label="向右转动地图"]')
         page.wait_for_function("""p => Math.abs(document.querySelector('[data-place="field"]')
             .getBoundingClientRect().y-p.y)>20""", arg=pos)
+        assert page.locator(".atlas-pin").evaluate_all("""buttons => buttons.every(b => {
+            const r = b.getBoundingClientRect();
+            const tools = document.querySelector('.map-controls').getBoundingClientRect();
+            return r.bottom <= tools.top && b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+        })"""), "a rotated label is hidden by another control"
         click('[aria-label="回到全景"]')
         page.wait_for_function("""p => Math.abs(document.querySelector('[data-place="field"]')
             .getBoundingClientRect().y-p.y)<2""", arg=pos)

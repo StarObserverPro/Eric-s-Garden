@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mapScale } from "./atlas-view";
 import { makeAtlasLand } from "./atlas-land";
 import { makeFirstLandmark } from "./atlas-buildings";
 import { makeSecondLandmark } from "./atlas-village";
@@ -19,8 +20,17 @@ export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(i
   const sails = group.getObjectByName("sails");
   const maxX = Math.max(...points.map(p => Math.abs(p.x)));
   const maxZ = Math.max(...points.map(p => Math.abs(p.z)));
+  // Read each plate once at its natural size, never during a drag.
+  const labels = tags.map(tag => {
+    tag.classList.remove("short-name");
+    return tag.querySelector("span")!;
+  });
+  const widths = labels.map(label=>label.offsetWidth);
+  const tagWidth = Math.max(0,...widths), tagHeight = Math.max(34,...labels.map(label=>label.offsetHeight));
+  const viewportWidth = tags[0]?.parentElement?.clientWidth ?? 0;
   return {
-    group, map:true, width:2*maxX+5.65, depth:2*maxZ+4.25, height:2.7,
+    mapScale: (a,e,w,h) => mapScale(points,a,e,w,h,tagWidth,tagHeight),
+    group, width:2*maxX+5.65, depth:2*maxZ+4.25, height:2.7,
     centerY:.11, elevation:maxZ>maxX ? 53 : 46,
     tick(t) {
       if (sails) sails.rotation.z = t*.31;
@@ -38,8 +48,12 @@ export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(i
       }
     },
     project(project,scale) {
-      points.forEach(({x,z},i) => {
-        const p = project(x,0,z);
+      const anchors = points.map(({x,z}) => project(x,0,z));
+      anchors.forEach((p,i) => {
+        const half = widths[i]!/2;
+        const short = p.x<half+3 || p.x+half+3>viewportWidth || anchors.some((q,j) =>
+          j!==i && Math.abs(p.y-q.y)<Math.max(40,tagHeight+6) && Math.abs(p.x-q.x)<half+widths[j]!/2+6);
+        tags[i]!.classList.toggle("short-name",short);
         tags[i]!.style.setProperty("--pin-x",p.x+"px");
         tags[i]!.style.setProperty("--pin-y",p.y+1.56*scale+"px");
       });

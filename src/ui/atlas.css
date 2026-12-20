@@ -120,3 +120,6 @@ body > header h1 { position: absolute; left: 50%; transform: translateX(-50%) ro
   content:"正在打开菜园…"; position:absolute; left:50%; top:48%; transform:translate(-50%,-50%);
   color:#275d39; font-size:clamp(18px,3.1vmin,32px); white-space:nowrap;
 }
+/* Only condense tags that would meet at the current camera angle. */
+.atlas-window[data-engine=three] .atlas-pin.short-name small { display:none; }
+.atlas-window[data-engine=three] .atlas-pin.short-name>span { padding-inline:.46em; }

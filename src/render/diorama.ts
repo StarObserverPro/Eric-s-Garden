@@ -12,7 +12,7 @@ export interface DioramaModel {
   elevation?: number;
   centerY?: number;
   compact?: boolean;
-  map?: boolean;
+  mapScale?: (yaw:number,elevation:number,width:number,height:number)=>number;
   idle?: boolean;
   tick?: (seconds:number) => void;
   update?: () => void;
