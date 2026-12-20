@@ -18,6 +18,7 @@ export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(i
     return figure;
   });
   const sails = group.getObjectByName("sails");
+  sails?.traverse(part=>{ part.castShadow=false; });
   const maxX = Math.max(...points.map(p => Math.abs(p.x)));
   const maxZ = Math.max(...points.map(p => Math.abs(p.z)));
   // Read each plate once at its natural size, never during a drag.
@@ -28,13 +29,31 @@ export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(i
   const widths = labels.map(label=>label.offsetWidth);
   const tagWidth = Math.max(0,...widths), tagHeight = Math.max(34,...labels.map(label=>label.offsetHeight));
   const viewportWidth = tags[0]?.parentElement?.clientWidth ?? 0;
+  const attention = points.map(()=>0);
+  let active = -1, last = 0;
   return {
     mapScale: (a,e,w,h) => mapScale(points,a,e,w,h,tagWidth,tagHeight),
     group, width:2*maxX+5.65, depth:2*maxZ+4.25, height:2.7,
     centerY:.11, elevation:maxZ>maxX ? 53 : 46,
-    tick(t) {
+    point(pos,label) {
+      const next = label ? points.findIndex(p=>p.id===label)
+        : pos ? points.findIndex(p=>Math.hypot(pos.x-p.x,pos.z-p.z)<2) : -1;
+      if (next===active) return;
+      tags[active]?.classList.remove("curious");
+      active = next;
+      tags[active]?.classList.add("curious");
+    },
+    tick(seconds,still=false) {
+      const dt = Math.max(0,seconds-last);
+      last = seconds;
+      const t = still ? 0 : seconds;
       if (sails) sails.rotation.z = t*.31;
-      for (const item of landmarks) item.userData.tick?.(t);
+      group.userData.tick?.(t);
+      landmarks.forEach((item,i)=>{
+        const value = still ? 0 : T.MathUtils.damp(attention[i]!,i===active?1:0,i===active?14:6,dt);
+        attention[i] = value < .001 ? 0 : value;
+        item.userData.tick?.(t,attention[i]);
+      });
     },
     tap(hits,floor) {
       for (const hit of hits) {

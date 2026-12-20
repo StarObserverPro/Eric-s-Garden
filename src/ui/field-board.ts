@@ -30,8 +30,9 @@ export function fieldBoard(host:HTMLElement, zone:Zone, g:Grid, d:Draft, changed
     const { makeFieldModel } = await import("../render/field-model");
     const model = makeFieldModel(zone,g,d);
     return {
-      ...model, idle:false, width:cols+1.09, depth:rows+1.09, height:.94, yaw:-6, elevation:58, centerY:.08,
-      project(project) {
+      ...model, width:cols+1.09, depth:rows+1.34, height:.94, yaw:-6, elevation:58, centerY:.08,
+      project(project,scale) {
+        model.project(project,scale);
         // The buttons are invisible accessible hit regions in the exact plane
         // of the soil. Three points fully specify an orthographic projection.
         const o=project(-cols/2,0,-rows/2);

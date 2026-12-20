@@ -130,6 +130,8 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         scene("#atlas")
         assert page.locator(".atlas-pin:visible").count() == 10
         tag = page.locator('[data-place="field"]')
+        tag.hover()
+        page.locator('[data-place="field"].curious').wait_for()
         pos = tag.bounding_box()
         click('[aria-label="向右转动地图"]')
         page.wait_for_function("""p => Math.abs(document.querySelector('[data-place="field"]')
@@ -220,3 +222,29 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         pad = page.locator(".sb-pad").bounding_box()
         goals = page.locator(".sb-goals").bounding_box()
         assert pad["x"]+pad["width"] <= goals["x"]+1 or pad["y"]+pad["height"] <= goals["y"]+1
+
+    with session(browser, "small-stall", 568, 320, strict_console=True) as (page, click):
+        page.set_default_timeout(45000)
+        page.locator("#atlas " + live).wait_for()
+        assert page.locator(".atlas-pin").evaluate_all("""buttons => {
+            const rows = new Set(buttons.map(b => Math.round(b.getBoundingClientRect().top)));
+            return buttons.length===10 && rows.size===2 && buttons.every(b => {
+                const r=b.getBoundingClientRect();
+                return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+            });
+        }""")
+        click('[data-place="market"]')
+        page.locator("#practiceDialog " + live).wait_for()
+        click(".practice-toggle")
+        click(".practice-hint")
+        for width, height in [(568,320),(320,568)]:
+            page.set_viewport_size({"width":width, "height":height})
+            for target in (".practice-picture",".market-stage"):
+                page.locator(target).wait_for()
+                check_dialog(page, "#practiceDialog")
+                overflow = page.locator("#practiceDialog").evaluate("d=>d.scrollHeight-d.clientHeight")
+                assert overflow <= 1, (width, height, target, overflow)
+                assert page.locator('.practice-keypad .practice-primary').bounding_box()["y"] < height-40
+                click(".market-swap")
+        assert page.locator(".practice-equation").get_attribute("aria-label") == "3 + 4 = ?"
+        assert page.locator("#practiceDialog .level-meter b").inner_text() == "0"

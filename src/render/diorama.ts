@@ -14,7 +14,8 @@ export interface DioramaModel {
   compact?: boolean;
   mapScale?: (yaw:number,elevation:number,width:number,height:number)=>number;
   idle?: boolean;
-  tick?: (seconds:number) => void;
+  tick?: (seconds:number, still?:boolean) => void;
+  point?: (position:T.Vector3|null, label?:string) => void;
   update?: () => void;
   tap?: (hit:T.Intersection[], floor:T.Vector3|null) => void;
   project?: (project:Project, scale:number) => void;

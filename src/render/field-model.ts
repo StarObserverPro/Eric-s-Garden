@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { thumbprints } from "./clay";
+import { fieldFriend } from "./field-friends";
 import type { Draft, Grid, Zone } from "../game/geometry";
 import { ClayBatch, TAU, type Point } from "./clay-batch";
 
@@ -232,7 +233,9 @@ function garden(b:ClayBatch, zone: Zone, w:number,h:number,rand:()=>number) {
     const s=k%2===0 ? -1:1;
     const t=.55+rand()*2.76;
     const x=k%4<2 ? s*(w+t) : (rand()*2-1)*(w+1.71);
-    const z=k%4<2 ? (rand()*2-1)*(h+1.21):s*(h+t);
+    let z=k%4<2 ? (rand()*2-1)*(h+1.21):s*(h+t);
+    // A clear verge for the visitor, without a tuft growing through its face.
+    if(z< -h && z> -h-1.27 && Math.abs(x)<1.92) z-=.84;
     const y=grassY;
     if(k%6===0 && t<2.34) {
       leaves(b,x,y+.036,z,.243,5,.106);
@@ -278,8 +281,9 @@ function handle(b:ClayBatch,x:number,y:number,z:number,r:number,color:number) {
   }
 }
 
-function workshop(b:ClayBatch,zone:Zone,w:number,h:number,rand:()=>number) {
-  const y=grassY;
+function workshop(b:ClayBatch,zone:Zone,w:number,h:number,rand:()=>number,group:THREE.Group,mat:THREE.Material) {
+  const y=grassY, tool=new ClayBatch();
+  const sprayer=zone==="nursery"||zone==="flowers";
   // Rounded stepping stones lead away from the field. Keep them lower and
   // much less regular than the square pavers used for path problems.
   for(let k=0;k<5;k++) {
@@ -298,33 +302,33 @@ function workshop(b:ClayBatch,zone:Zone,w:number,h:number,rand:()=>number) {
     const u=s*(w+.787),z=.33*-s;
     if(s===1) {
       if(zone==="road") {
-        for(let i=0;i<3;i++) b.pad([u+i*.039,y+.049+.13*i,z-.155],[.651,.143,.635],
+        for(let i=0;i<3;i++) (i===2?tool:b).pad([u+i*.039,y+.049+.13*i,z-.155],[.651,.143,.635],
           .083,i%2===0?0xf3c984:0xcd985a,[0,-.12*i,0]);
         leaves(b,u,y+.004,z+.393,.254,6,.17);
       } else if(zone==="fence"){
         for(let i=0;i<3;i++) b.pad([u+(i-1)*.157,y+.073,z],[.144,.16,1.15],
           .037,i%2===0?0xcc863a:0xf8bc65,[0,.045*i,0]);
         const a=PI*.336;
-        b.turn([u,y+.207,z],0xa86432,[[-.401,0,.61],[-.354,.063,.86],
+        tool.turn([u,y+.207,z],0xa86432,[[-.401,0,.61],[-.354,.063,.86],
           [.221,.043,.94],[.339,.056,1],[.352,0,1]],8,[a,0,0]);
-        b.pad([u,y+.33,z+.226],[.51,.174,.192],.056,0x598593,[a,0,0]);
+        tool.pad([u,y+.33,z+.226],[.51,.174,.192],.056,0x598593,[a,0,0]);
       } else {
-        const sprayer=zone==="nursery"||zone==="flowers";
         const color=sprayer?0x37a8b2:0xc88140;
-        b.turn([u,y,z],color,[[0,0,.58],[.013,.27,.74],[.077,.297,.78],
+        const vessel=sprayer?tool:b;
+        vessel.turn([u,y,z],color,[[0,0,.58],[.013,.27,.74],[.077,.297,.78],
           [.292,.338,.91],[.315,.358,1],[.38,.355,1],[.39,.292,1],[.275,.263,.55],[.246,0,.43]],18);
-        handle(b,u,y+.338,z,.316,sprayer?0x2b95a2:0xb96937);
+        handle(vessel,u,y+.338,z,.316,sprayer?0x2b95a2:0xb96937);
         if(sprayer) {
           const a=1.04;
-          b.turn([u,y+.129,z+.173],color,[[0,0,.53],[.049,.088,.74],
+          tool.turn([u,y+.129,z+.173],color,[[0,0,.53],[.049,.088,.74],
             [.45,.052,.91],[.49,.102,1],[.536,.118,1],[.55,0,.82]],12,[a,0,0]);
-          for(const j of [-1,0,1]) b.ball([u+j*.047,y+.407,z+.641],[.013,.019,.018],0x214b5b,undefined,5);
-          b.ball([u,y+.285,z],[.285,.022,.285],0x308294);
+          for(const j of [-1,0,1]) tool.ball([u+j*.047,y+.407,z+.641],[.013,.019,.018],0x214b5b,undefined,5);
+          tool.ball([u,y+.285,z],[.285,.022,.285],0x308294);
         } else {
           for(let j=0;j<4;j++){
             const x=u+cos(j*PI/2+.72)*.187,t=z+sin(j*PI/2+.72)*.187;
-            b.ball([x,y+.372,t],[.141,.172,.134],zone==="share"?0xff842d:0xee5337,undefined,9);
-            leaves(b,x,y+.49,t,.126,4,.05);
+            tool.ball([x,y+.372,t],[.141,.172,.134],zone==="share"?0xff842d:0xee5337,undefined,9);
+            leaves(tool,x,y+.49,t,.126,4,.05);
           }
         }
       }
@@ -343,24 +347,21 @@ function workshop(b:ClayBatch,zone:Zone,w:number,h:number,rand:()=>number) {
       }
     }
   }
-}
 
-function pollinator(group:THREE.Group,mat:THREE.Material,w:number,h:number){
-  const b=new ClayBatch();
-  b.turn([0,0,0],0xffb126,[[-.17,0,.54],[-.132,.078,.63],[-.056,.105,.89],
-    [.065,.1,1],[.129,.061,1],[.133,0,1]],12,[PI/2,0,0]);
-  for(const s of [-1,1]){
-    b.ball([0,0,s*.061],[.106,.106,.026],0x5a3c36);
-    b.ball([s*.048,.037,.194],[.023,.024,.019],0x332a39);
-    b.ball([s*.057,.054,.208],[.009,.01,.009],cream,undefined,5);
-    b.ball([s*.083,.142,-.022],[.075,.096,.14],0xf7ffff,[-.224,s*.27,s*-.58]);
-  }
-  b.ball([0,0,.126],[.086,.087,.081],0xffc84e);
-  const bee=b.mesh(group,mat,"Garden bee",false);
-  return (now:number)=>{
-    const t=now*.8;
-    bee.position.set(-w-.719+.166*sin(2*t),.654+.093*cos(3*t),.342+sin(t)*h*.655);
-    bee.rotation.set(.12*cos(3*t),PI*.5-1.39*cos(t),.156*sin(5*t));
+  // Lift only the loose paver or produce. The can turns on its front foot
+  // and the mallet swings from the grip, so neither slides on the turf.
+  const pivot=new THREE.Group();
+  pivot.position.set(w+.787,y+(zone==="fence"?.13:0),-.33+(sprayer?.24:zone==="fence"?-.24:0));
+  group.add(pivot);
+  const prop=tool.mesh(pivot,mat,"Workshop tool",false);
+  prop.position.copy(pivot.position).negate();
+  return (act:number) => {
+    if (sprayer) pivot.rotation.x=act*.642;
+    else if (zone==="fence") pivot.rotation.x=-act*.69;
+    else {
+      pivot.position.y=y+act*(zone==="road"?.17:.114);
+      pivot.rotation.y=act*.14;
+    }
   };
 }
 
@@ -480,7 +481,7 @@ export function makeFieldModel(zone:Zone,g:Grid,d:Draft) {
   const meadow=new ClayBatch(), b=new ClayBatch();
   garden(meadow,zone,w,h,rand);
   meadow.mesh(group,mat,"Rolling meadow",false);
-  workshop(b,zone,w,h,rand);
+  const tool=workshop(b,zone,w,h,rand,group,mat);
 
   const rim=zone==="nursery"?0x319b90:zone==="road"?0xbba183:zone==="flowers"?0xdf8251:0xd4843d;
   const trim=zone==="nursery"?0x6ed1ab:zone==="road"?0xe7cd95:0xffbd62;
@@ -528,9 +529,12 @@ export function makeFieldModel(zone:Zone,g:Grid,d:Draft) {
   const tray = mode==="piece" ? nurseryTray(group,mat,g,d,cell) : null;
   const rails = zone==="fence" ? layer(group,mat,rail(),"Fitted fence rails",2*cols*rows+cols+rows) : null;
   const posts = zone==="fence" ? layer(group,mat,post(),"Shared fence posts",(cols+1)*(rows+1)) : null;
-  const fly=(zone==="flowers"||zone==="nursery") ? pollinator(group,mat,w,h) : null;
-  let time=0;
+  const friend=fieldFriend(group,mat,zone,w,h,grassY);
+  let time=0,previous="";
   function update(){
+    const state=d.cells+"|"+d.edges+"|"+(d.rotation??0)+"|"+!!d.flipped;
+    if(previous && previous!==state) friend.react(time);
+    previous=state;
     plants?.set(d.cells.map(cell),time);
     tray?.update(time);
     if(!rails||!posts)return;
@@ -543,11 +547,13 @@ export function makeFieldModel(zone:Zone,g:Grid,d:Draft) {
     }
     rails.set(runs,time);posts.set([...joints.values()],time);
   }
-  function tick(seconds:number) {
+  function tick(seconds:number,still=false) {
     time=seconds;
-    fly?.(seconds);
-    plants?.tick(seconds);tray?.tick(seconds);rails?.tick(seconds);posts?.tick(seconds);
+    tool(friend.tick(seconds,still));
+    // A single reduced-motion draw must land the tray and every rail.
+    const at=still?seconds+1:seconds;
+    plants?.tick(at);tray?.tick(at);rails?.tick(at);posts?.tick(at);
   }
   update();
-  return {group,update,tick};
+  return {group,update,tick,project:friend.project};
 }

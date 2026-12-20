@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { mapScale } from "../src/render/atlas-view";
 
 describe("overview camera", () => {
-  for (const [w,h] of [[320,568],[390,844],[712,320],[844,390],[1024,768],[1363,936],[1440,900]] as const) {
+  for (const [w,h] of [[320,568],[390,844],[568,320],[712,320],[844,390],[1024,768],[1363,936],[1440,900]] as const) {
     it(`reserves the toolbar for every bearing at ${w}×${h}`, () => {
       const portrait=w<h*1.02;
-      const gap=portrait ? 5.72 : Math.min(7.25,Math.max(5.7,w/h*4.15));
-      const stride=portrait ? Math.max(6,Math.min(8.8,h/w*4)) : 6.35;
-      const counts=portrait ? [2,3,3,2] : [3,4,3];
+      const wide=w>=540 && w>=h*1.56 && h<=560;
+      const gap=portrait ? 5.72 : wide ? Math.min(6.9,Math.max(5.8,w/h*2.88)) : Math.min(7.25,Math.max(5.7,w/h*4.15));
+      const stride=portrait ? Math.max(6,Math.min(8.8,h/w*4)) : wide ? Math.max(6.6,Math.min(8.4,h/w*15.5)) : 6.35;
+      const counts=portrait ? [2,3,3,2] : wide ? [5,5] : [3,4,3];
       const points=counts.flatMap((n,row)=>Array.from({length:n},(_,i)=>({
         x:(i-(n-1)/2)*gap*(n===Math.max(...counts) ? 1 : 1.11),
         z:(row-(counts.length-1)/2)*stride
