@@ -564,6 +564,10 @@ body:has(#practiceDialog[open] > .is-task) :is(header, .order, .play-controls, #
   #practiceDialog .open-hint .market-stage[data-engine="three"] ~ .practice-picture {
     flex:1 1 auto;align-content:center;
   }
+  #practiceDialog .open-hint .market-stage[data-engine="three"] ~ .practice-picture
+    > .count-tray:not(:has(:nth-child(5))) > svg {
+    width:min(11.5cqi,40px);height:min(12.5cqi,44px);
+  }
   #practiceDialog .practice-board:has(.market-stage[data-engine="three"]) {gap:4px;}
   #practiceDialog .practice-board:has(.market-stage[data-engine="three"]) .practice-task {
     text-wrap:pretty;line-height:1.2;

@@ -130,9 +130,11 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         scene("#atlas")
         assert page.locator(".atlas-pin:visible").count() == 10
         tag = page.locator('[data-place="field"]')
+        pos = tag.bounding_box()
         tag.hover()
         page.locator('[data-place="field"].curious').wait_for()
-        pos = tag.bounding_box()
+        assert tag.evaluate("el => getComputedStyle(el).translate") == "none"
+        assert tag.bounding_box() == pos
         click('[aria-label="向右转动地图"]')
         page.wait_for_function("""p => Math.abs(document.querySelector('[data-place="field"]')
             .getBoundingClientRect().y-p.y)>20""", arg=pos)
