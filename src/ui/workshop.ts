@@ -142,7 +142,10 @@ export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void,
     };
     function success(earned:boolean) {
       solved=true;
-      board.inert=true;
+      // A finished build can still be inspected from every angle.
+      board.dataset.locked="true";
+      board.querySelectorAll<HTMLElement>(".geo-grid,.piece-controls,.sb-controls,.sb-editor,.sb-dial,.sb-model")
+        .forEach(item => { item.inert=true; });
       if (number) number.disabled=true;
       check.hidden=true;
       next.hidden=false;

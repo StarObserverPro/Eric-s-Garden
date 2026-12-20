@@ -82,7 +82,7 @@ function sky(district: SceneId) {
   return texture;
 }
 
-function disposeObjects(roots: Iterable<T.Object3D>) {
+export function disposeObjects(roots: Iterable<T.Object3D>) {
   const resources = new Set<T.Material | T.BufferGeometry | T.Texture>();
   for (const root of roots) {
     root.traverse((o) => {
@@ -103,7 +103,7 @@ function disposeObjects(roots: Iterable<T.Object3D>) {
 
 // A softbox above and a smaller bounce card give the vinyl broad reflections.
 // Keep the clay matte and leave room for the small highlights painted on it.
-function studio() {
+export function studio() {
   const c = document.createElement("canvas");
   c.width = 256;
   c.height = 128;

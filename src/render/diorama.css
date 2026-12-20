@@ -1,0 +1,32 @@
+.diorama-canvas {
+  display:block; position:absolute; inset:0; width:100%; height:100%;
+  touch-action:none; cursor:grab; user-select:none; -webkit-touch-callout:none;
+}
+.diorama-canvas:active { cursor:grabbing; }
+.orbit-pad {
+  display:flex; gap:5px; position:absolute; bottom:5px; left:50%; transform:translateX(-50%);
+  font:900 clamp(13px,1.65dvh,18px)/1 Garden,sans-serif; z-index:5;
+}
+.orbit-pad button {
+  display:grid; place-items:center; min-width:2.35em; height:2.35em; padding:0 .6em; border-radius:1.4em;
+  background:#fffcecfa; color:#195c46; border:2px solid white; box-shadow:0 2px #b48a55,0 3px 7px #3d462f42;
+  white-space:nowrap; touch-action:manipulation; font:inherit;
+}
+.orbit-pad button:nth-child(-n+2) {
+  font:700 21px/1 Arial,sans-serif; min-width:1.7em; height:1.55em; padding:0 6px;
+}
+.market-stage .orbit-pad { top:1px; bottom:auto; left:auto; right:1px; transform:none; }
+[data-engine]:not([data-engine=three]) > :is(.diorama-canvas,.orbit-pad) { visibility:hidden; }
+[data-engine=three] { touch-action:none; }
+
+.orbit-pad { max-width:calc(100% - 6px); }
+.orbit-pad button { flex:1 1 auto; }
+.sb-stage { container-type:size; }
+@container (width < 208px) {
+  .sb-stage .orbit-pad { width:100%; gap:3px; justify-content:center; }
+  .sb-stage .orbit-pad button { min-width:28px; padding:0 2px; font-size:12px; height:30px; }
+  .sb-stage .orbit-pad button:nth-child(-n+2) { font-size:18px; }
+}
+@container (width < 145px) {
+  .sb-stage .orbit-pad button:nth-child(-n+2) {display:none;}
+}

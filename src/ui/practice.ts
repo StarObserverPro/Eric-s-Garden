@@ -1,3 +1,5 @@
+import { mountDiorama } from "../render/diorama";
+import type { MarketLoad } from "../render/market-model";
 import { tierAt } from "../game/journey";
 import { basketOrder, canAdvance, nextOrder, LEVEL_GOAL, LEVELS, type GameState } from "../game/model";
 import {
@@ -57,6 +59,42 @@ export function mountPractice(
   let origin: HTMLButtonElement | undefined;
   let selecting = false;
   let speaking = false;
+  let stall: ReturnType<typeof mountDiorama> | undefined;
+  let booth: HTMLElement | undefined;
+  let load: MarketLoad | undefined;
+
+  function foldStall() {
+    stall?.dispose();
+    stall = undefined;
+    booth = undefined;
+  }
+
+  function moveGoods(delta:number) {
+    const q = current();
+    if (!q || !leaveMarket || !dialog.open || selecting || round.attempt.solved) return;
+    const n = Math.min(99, Math.max(0, Number(round.attempt.digits)+delta));
+    round.attempt.digits = String(n);
+    round.attempt.notice = "";
+    render();
+  }
+
+  function refreshStall() {
+    const q = current();
+    if (!leaveMarket || !q || selecting || !booth?.isConnected) {
+      foldStall();
+      return;
+    }
+    load = { question:q, count:round.attempt.solved ? answer(q) : Math.min(99,Number(round.attempt.digits)),
+      size:round.questions.length, completed:round.independent.length, solved:round.attempt.solved };
+    if (stall) stall.update();
+    else {
+      const host = booth;
+      stall = mountDiorama(host,async () => {
+        const { makeMarketModel } = await import("../render/market-model");
+        return makeMarketModel(() => load!, moveGoods);
+      });
+    }
+  }
 
   function preferences() { return round.settings ?? book.settings; }
   function current() { return round.questions[round.index]; }
@@ -121,6 +159,7 @@ export function mountPractice(
   close.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     cancelSpeech();
+    foldStall();
     const exit = leaveMarket;
     const action = errand;
     const apply = action && action.phase !== "pick" && round.attempt.solved;
@@ -307,7 +346,7 @@ export function mountPractice(
       preferences().input = "keypad";
       save();
     }
-    a.digits = key === "⌫" ? a.digits.slice(0, -1) : (a.digits + key).replace(/^0+(?=\d)/, "").slice(0, 3);
+    a.digits = key === "⌫" ? a.digits.slice(0, -1) : (a.digits + key).replace(/^0+(?=\d)/, "").slice(0, leaveMarket ? 2 : 3);
     a.notice = "";
     render(`[data-key="${key}"]`);
   }
@@ -365,11 +404,17 @@ export function mountPractice(
     fillPrompt(title, p.prompt);
     title.tabIndex = -1;
     const pad = preferences().input === "keypad";
-    const result = solved ? answer(p) : pad && digits ? Number(digits) : "?";
+    const result = solved ? answer(p) : (pad || leaveMarket) && digits ? Number(digits) : "?";
     if (p.first) board.classList.add("two-step");
     const feedback = el("p", "practice-feedback");
     feedback.setAttribute("role", "status");
     board.append(progress(p), title);
+    if (leaveMarket && !document.querySelector<HTMLInputElement>("#simple")?.checked) {
+      booth ??= el("div", "market-stage");
+      booth.setAttribute("aria-label","集市摊位，点菜筐加一个，点秤取回一个，拖动旋转");
+      board.append(booth);
+      if (hint && !solved) board.classList.add("open-hint");
+    }
     if ((leaveMarket ? round.guided : getGarden().level === 0) || hint || solved) {
       board.append(picture(p, hint, solved, turns), equation([...expression(p), "=", result], "practice-equation"));
     } else {
@@ -415,9 +460,17 @@ export function mountPractice(
       const message = isDiv && turns ? p.perTurn?.(turns) ?? `分了 ${turns} 轮，每篮 ${turns} 棵，还剩 ${p.a - turns * p.b} 棵。`
         : hint ? hintText(p) : pad ? "填好数字，再按确定。"
         : leaveMarket ? "选对数量，装好这一篮。" : "选一个答案。";
-      feedback.textContent = notice && hint ? `${notice} ${message}` : notice || message;
+      if (leaveMarket && booth && !hint && !notice) {
+        feedback.append(el("span","market-instructions","点筐加一个，点秤取回。也可以直接答。"),
+          el("span","market-backup",message));
+      } else feedback.textContent = notice && hint ? `${notice} ${message}` : notice || message;
       if (notice) feedback.classList.add("try-again");
-      work.append(tools, feedback, answers(p));
+      work.append(tools, feedback);
+      if (leaveMarket && !pad && digits) {
+        const send = button(`按 ${digits} 装货`, "practice-primary market-serve", () => submit(Number(digits)));
+        work.append(send);
+      }
+      work.append(answers(p));
     }
     page.append(board, work);
   }
@@ -440,6 +493,7 @@ export function mountPractice(
     if (selecting) settingsPage();
     else if (!p) summary();
     else task(p);
+    refreshStall();
     const target = focus && page.querySelector<HTMLElement>(focus);
     const fallback = page.querySelector<HTMLElement>("h3")!;
     fallback.tabIndex = -1;

@@ -1,0 +1,465 @@
+import * as THREE from "three";
+import type { Place } from "../game/farm-map";
+import { ClayBatch, TAU, type Point } from "./clay-batch";
+
+const custard = 0xffedc3, wood = 0xb46433, bark = 0x874639, oak = 0xffbb64;
+const leaf = 0x6eba3c, darkLeaf = 0x339450, lemon = 0xffc124, berry = 0xf04249;
+const sides = [-1, 1];
+const { sin, cos } = Math;
+
+// Catmull-Rom tubes for bent stalks, pipes, and rolled edges. Pack the
+// sweep into the same indexed mesh as the lathed and pressed clay pieces.
+function curl(p: ClayBatch, points: Point[], radius: number, color: number, steps = 12, facets = 8) {
+  const curve = new THREE.CatmullRomCurve3(points.map(v => new THREE.Vector3(...v)));
+  const frames = curve.computeFrenetFrames(steps, false);
+  const tint = new THREE.Color(color);
+  for (let j = 0; j <= steps; j++) {
+    const center = curve.getPointAt(j / steps), first = p.xyz.length / 3;
+    for (let i = 0; i < facets; i++) {
+      const a = i * TAU / facets;
+      const v = frames.normals[j]!.clone().multiplyScalar(cos(a)).addScaledVector(frames.binormals[j]!, sin(a));
+      const shade = .88 + .13 * v.y;
+      v.multiplyScalar(radius).add(center);
+      p.xyz.push(v.x, v.y, v.z);
+      p.uv.push(i / facets, j / steps);
+      p.rgb.push(tint.r * shade, tint.g * shade, tint.b * shade);
+      if (j) {
+        const x = first + i, y = first + (i + 1) % facets;
+        p.indices.push(x - facets, y - facets, x, x, y - facets, y);
+      }
+    }
+  }
+}
+
+class Village {
+  group = new THREE.Group();
+  mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .79 });
+  green = new ClayBatch();
+  shadows: [x: number, z: number, width: number, depth: number][] = [];
+  // Ground contacts fade to transparent at the rim. No depth writes on
+  // grass, so the silhouettes stay soft with and without a shadow map.
+  shade(x: number, z: number, w: number, d = w) {
+    this.shadows.push([x, z, w, d]);
+  }
+  finish(id: Place) {
+    if (this.green.indices.length) this.green.mesh(this.group, this.mat, "Meadow tufts and fruit trees");
+    const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+    for (const [x, z, rx, rz] of this.shadows) {
+      const start = positions.length / 3;
+      positions.push(x, .012, z);
+      colors.push(1, 1, 1, .58);
+      for (let i = 0; i < 16; i++) {
+        positions.push(x + rx * cos(TAU * i / 16), .012, z + rz * sin(TAU * i / 16));
+        colors.push(1, 1, 1, 0);
+        indices.push(start, start + (i + 1) % 16 + 1, start + i + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+    geo.setIndex(indices);
+    const contact = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      vertexColors: true, color: 0x533d22, transparent: true, depthWrite: false,
+    }));
+    contact.name = "Soft grass impressions";
+    this.group.add(contact);
+    // Match the pressed meadow around the other five sites. Keep the root
+    // scale free for the map's own world-unit transform.
+    const { x, y, z } = this.group.scale;
+    for (const child of this.group.children) {
+      child.position.y += .067;
+      child.scale.set(x, y, z);
+    }
+    this.group.scale.setScalar(1);
+    const turf = new ClayBatch();
+    const color = id === "barn" ? 0xf5cf84 : id === "water" ? 0x90d36a : 0xb2d75c;
+    turf.turn([0, 0, 0], color, [[-.05, 0, .5], [-.04, 1.87, .6], [.022, 1.85, .82],
+      [.06, 1.77, .98], [.067, 1.69, 1], [.067, 0, 1]], 40);
+    for (let i = 0; i < turf.xyz.length; i += 3) {
+      const a = Math.atan2(turf.xyz[i + 2]!, turf.xyz[i]!);
+      const radius = 1 + .035 * cos(7 * a + id.length) - .06 * cos(4 * a);
+      turf.xyz[i] = turf.xyz[i]! * radius * 1.06;
+      turf.xyz[i + 2] = turf.xyz[i + 2]! * radius * .89;
+    }
+    turf.mesh(this.group, this.mat, "Pressed garden lawn", false);
+    return this.group;
+  }
+  tuft(x: number, z: number, r: number, flower?: number) {
+    this.shade(x, z, r * 1.14, r);
+    const a = x + 2 * z;
+    for (let k = 0; k < 5; k++) {
+      const t = a + TAU * k / 5;
+      this.green.ball([x + r * .34 * sin(t), .37 * r, z + .34 * r * cos(t)], [.27 * r, .73 * r, .2 * r],
+        [0x4dae52, 0x98cd38, 0x4ea745][k % 3]!, [.75 + .27 * cos(t * 2), t, 0], 6);
+    }
+    if (flower) bloom(this.green, [x, r, z], .61 * r, flower, lemon, 5, 6);
+  }
+  tree(x: number, z: number, h: number) {
+    const p = this.green;
+    this.shade(x, z, .58 * h, .47 * h);
+    p.turn([x, 0, z], wood, [[-.05, 0, .5], [0, .125 * h, .63], [.14 * h, h * .071, .9],
+      [.63 * h, h * .043, .82], [.68 * h, 0, .6]], 9);
+    for (const s of sides) {
+      p.ball([x + .1 * s * h, .47 * h, z], [.043 * h, .21 * h, .04 * h], bark, [0, 0, -.7 * s]);
+      p.ball([x + .16 * s * h, .625 * h, z], [h * .206, h * .208, h * .216],
+        s < 0 ? 0x7cb935 : 0x4dad46, [0, 0, .2 * s], 12);
+    }
+    p.ball([x, .79 * h, z - .022 * h], [.227 * h, .267 * h, .245 * h], 0x99ce42, [0, 0, -.16], 14);
+    p.ball([x, .594 * h, z + h * .098], [h * .22, h * .18, h * .15], leaf, [0, 0, 0], 10);
+    for (const [dx, y, dz] of [[-.27, .7, .155], [.06, .92, .173], [.262, .61, .181], [-.045, .64, .235]] as const) {
+      p.ball([x + dx * h, y * h, z + dz * h], [.062 * h, .057 * h, .06 * h], dx > .2 ? lemon : berry);
+    }
+  }
+}
+
+// Build the flower flat, then tilt the whole corolla towards the path.
+// Petal tips curl up from the center and the seed disk sits over the seam.
+function bloom(p: ClayBatch, at: Point, r: number, color: number, middle: number, n: number, detail: number) {
+  const first = p.xyz.length, phase = at[0] * .61;
+  for (let j = 0; j < n; j++) {
+    const a = j * TAU / n + phase, scale = 1 + .047 * sin(7 * a);
+    p.ball([r * .58 * sin(a), 0, r * .58 * cos(a)], [r * (n > 7 ? .239 : .33), .216 * r, .47 * r * scale],
+      color, [-.21 - .08 * cos(3 * a), a, 0], detail);
+  }
+  p.ball([0, .098 * r, 0], [.433 * r, .269 * r, .433 * r], middle, [0, 0, 0], detail + 3);
+  const pitch = r > .29 ? .67 : .25;
+  for (let i = first; i < p.xyz.length; i += 3) {
+    const x = p.xyz[i]!, y = p.xyz[i + 1]!, z = p.xyz[i + 2]!;
+    p.xyz[i] = at[0] + x;
+    p.xyz[i + 1] = at[1] + y * cos(pitch) - z * sin(pitch);
+    p.xyz[i + 2] = at[2] + z * cos(pitch) + y * sin(pitch);
+  }
+}
+
+function flowers(v: Village) {
+  const base = new ClayBatch(), stems = new ClayBatch(), petals = new ClayBatch();
+  v.shade(0, .08, 1.88, 1.45);
+  // A low scalloped hedge embraces the circular ceramic flower bed.
+  base.turn([0, 0, 0], 0xcd533d, [[-.05, 0, .65], [0, 1.19, .69], [.24, 1.31, .93],
+    [.26, 1.37, 1], [.34, 1.39, 1], [.39, 1.34, 1], [.38, 1.23, .79], [.27, 0, .65]], 32);
+  base.ball([0, .27, 0], [1.285, .2, 1.285], 0x854327, [0, 0, 0], 18);
+  for (let i = 0; i < 22; i++) {
+    const a = TAU * i / 22;
+    base.ball([1.32 * sin(a), .215, 1.32 * cos(a)], [.31, .237, .33],
+      i % 3 ? 0x419b52 : 0x72bf3b, [0, a, .13], 9);
+    if (!(i % 2)) bloom(base, [1.36 * sin(a), .43, 1.36 * cos(a)], .156, i % 4 ? custard : 0xf764a1, lemon, 5, 6);
+  }
+  for (let n = -2; n <= 2; n++) {
+    const k = Math.abs(n), x = n * .697, y = 1.85 - k * .46, z = -.48 + .21 * k * k;
+    curl(stems, [[x * .63, .34, z], [x * .8, .66, z - .05], [x, y, z]], .06, darkLeaf, 7);
+    for (const s of sides) {
+      stems.ball([x * .78 + .19 * s, .67 + .05 * s, z + .07], [.16, .365, .158], s > 0 ? leaf : 0x53b747,
+        [.42, 0, -s * .89]);
+    }
+    bloom(petals, [x, y, z], .611 - .104 * k, [0xffbd17, 0xff599c, 0xb580ee][k]!, k ? lemon : 0xa44532, k ? 7 : 10, 10);
+  }
+  for (let i = -2; i <= 2; i++) {
+    const x = i * .41, z = .678 - i * i * .065;
+    stems.ball([x, .5, z], [.293, .22, .31], i % 2 ? leaf : darkLeaf);
+    bloom(petals, [x, .743, z], .236, i % 2 ? 0xff6664 : custard, lemon, 6, 7);
+  }
+  base.mesh(v.group, v.mat, "Scalloped rose border");
+  stems.mesh(v.group, v.mat, "Five bent stems");
+  petals.mesh(v.group, v.mat, "Symmetric daisy bouquet");
+  const butter = new ClayBatch();
+  for (const s of sides) {
+    butter.ball([.127 * s, .06, -.07], [.166, .068, .199], 0x34b4eb, [0, -.29 * s, .39 * s], 10);
+    butter.ball([.099 * s, .04, .117], [.107, .061, .104], 0x8980eb, [0, .2 * s, .27 * s], 8);
+    butter.ball([.173 * s, .126, -.13], [.052, .02, .052], custard);
+  }
+  butter.ball([0, .024, -.02], [.042, .044, .194], 0x5b3044);
+  const butterfly = butter.mesh(v.group, v.mat, "Blue butterfly");
+  const flutter = (t: number) => {
+    butterfly.position.set(1.17 + .13 * sin(t * 1.4), 1.963 + .093 * sin(t * 2.31), -.33 + .14 * cos(t));
+    butterfly.rotation.set(.22, .61, .22 * sin(t * 5.21));
+  };
+  butterfly.position.set(1.17, 1.896, -.19);
+  v.group.userData.tick = flutter;
+}
+
+function road(v: Village) {
+  const bank = new ClayBatch(), deck = new ClayBatch(), rails = new ClayBatch();
+  v.shade(0, 0, 1.65, 1.89);
+  bank.ball([0, -.032, 0], [1.09, .143, 1.82], 0xd0a65c, [0, .06, 0], 24);
+  bank.ball([0, .036, 0], [.954, .103, 1.723], 0x44cbee, [0, .06, 0], 24);
+  for (const s of sides) {
+    for (let i = 0; i < 4; i++) {
+      bank.ball([s * (.78 - .091 * i), .119, 1.014 + i * .157], [.195, .129, .167],
+        i % 2 ? 0xa4b4af : 0x899597, [0, .231 * i, .12], 9);
+    }
+    bank.ball([s * .206, .135, 1.2 + .138 * s], [.188, .021, .047], 0xc5ffff);
+    for (let i = 0; i < 3; i++) {
+      const x = s * (1.37 + .144 * i), z = s * (.165 * i * i - .12);
+      bank.pad([x, .036, z], [.402, .164, .47], .147, i % 2 ? 0xf6d5ad : 0xd5bcac, [0, i * .19, -.059], true);
+    }
+  }
+  // Bend a single thick slab and its stone courses along the same arch.
+  // The crown and the soffit have different curvatures, so both feet
+  // disappear into the banks while the water stays clear of the center.
+  deck.pad([0, 0, 0], [2.62, .29, 1.086], .084, 0x8f625d);
+  for (let i = -4; i <= 4; i++) {
+    for (const s of sides) {
+      deck.pad([i * .288, .137, s * .265], [.293, .139, .533], .052, (i + s) % 2 ? 0xffdfab : 0xf2be85);
+    }
+  }
+  const height = (x: number) => .59 - .313 * x * x;
+  for (let i = 0; i < deck.xyz.length; i += 3) deck.xyz[i + 1] = deck.xyz[i + 1]! + height(deck.xyz[i]!);
+  for (const s of sides) {
+    const at = (x: number, h: number): Point => [x, h + height(x), s * .557];
+    for (let k = -2; k <= 2; k++) {
+      const x = k * .583;
+      rails.pad(at(x, .391), [.124, .81, .143], .047, 0xdb3f32);
+      rails.ball(at(x, .795), [.096, .093, .097], lemon, [0, 0, 0], 9);
+      rails.pad(at(x, .145), [.165, .162, .166], .036, 0x9d3e29);
+    }
+    for (const h of [.388, .682]) {
+      curl(rails, [-1.165, -.8, -.39, 0, .39, .8, 1.165].map(x => at(x, h)), h > .5 ? .074 : .045,
+        h > .5 ? 0xf35539 : 0xe77a2f, 22);
+    }
+  }
+  bank.mesh(v.group, v.mat, "Pebble stream and turning flagstones", false);
+  deck.mesh(v.group, v.mat, "Stone arch bridge");
+  rails.mesh(v.group, v.mat, "Vermilion handrails");
+  v.tree(-1.114, -.993, 1.696);
+  v.tuft(-1.205, .91, .364, custard);
+  v.tuft(1.02, 1.04, .298, 0xff7199);
+  v.tuft(.846, -1.13, .339);
+  v.group.rotation.y = .341;
+  v.group.scale.set(.923, 1.025, .923);
+}
+
+function water(v: Village) {
+  const frame = new ClayBatch(), tank = new ClayBatch(), liquid = new ClayBatch(), plumbing = new ClayBatch();
+  const x = -.587, z = -.454;
+  v.shade(x, z, 1.196, 1.09);
+  for (const dx of sides) for (const dz of sides) {
+    const foot: Point = [x + .463 * dx, .114, z + .463 * dz];
+    frame.pad(foot, [.316, .242, .316], .068, 0x94a69c);
+    frame.pad([x + dx * .402, .604, z + dz * .402], [.155, 1.12, .155], .054, wood, [-.144 * dz, 0, .144 * dx]);
+  }
+  for (const s of sides) {
+    frame.pad([x, .598, z + .486 * s], [.11, 1.148, .101], .035, oak, [0, 0, .865 * s]);
+    frame.pad([x + .487 * s, .598, z], [.107, 1.148, .116], .04, oak, [.863 * s, 0, 0]);
+  }
+  frame.pad([x, 1.045, z], [1.31, .192, 1.277], .162, bark);
+  tank.turn([x, 0, z], 0x1ea2de, [[1.04, 0, .55], [1.06, .56, .67], [1.143, .66, .81],
+    [1.429, .69, .95], [1.897, .693, 1], [2, .63, 1], [2.052, 0, .84]], 26);
+  for (const h of [1.21, 1.916])
+    tank.turn([x, h, z], custard, [[-.06, 0, .52], [-.055, .708, .86], [-.022, .742, 1],
+      [.021, .742, 1], [.064, .708, 1], [.06, 0, .8]], 26);
+  tank.turn([x, 1.94, z], 0xf7503d, [[0, 0, .52], [.001, .711, .71], [.06, .849, .79],
+    [.129, .816, .99], [.406, .313, 1], [.46, .119, 1], [.477, 0, 1]], 30);
+  tank.ball([x, 2.432, z], [.089, .114, .089], lemon, [0, 0, 0], 12);
+  // A raised porcelain droplet, gently squashed onto the front of the tank.
+  const from = tank.xyz.length;
+  tank.turn([x, 1.524, z + .675], 0xecffff, [[-.179, 0, .72], [-.14, .123, .9], [-.039, .174, 1],
+    [.051, .144, 1], [.163, .069, 1], [.288, 0, 1]], 14);
+  for (let i = from + 2; i < tank.xyz.length; i += 3)
+    tank.xyz[i] = z + .68 + (tank.xyz[i]! - (z + .675)) * .316;
+  const px = .704, pz = .427;
+  v.shade(px, pz, 1.288, 1.19);
+  plumbing.turn([px, 0, pz], 0xf6a552, [[-.03, 0, .52], [0, .762, .68], [.199, .876, .96],
+    [.245, .937, 1], [.316, .936, 1], [.355, .833, 1], [.274, .741, .72], [.175, 0, .61]], 26);
+  liquid.ball([px, .251, pz], [.837, .083, .837], 0x3cd2f2, [0, 0, 0], 24);
+  curl(plumbing, [[-.15, 1.413, -.099], [.157, 1.414, .056], [.57, 1.414, .261],
+    [px, 1.31, pz], [px, 1.079, pz]], .111, 0xffbd44, 18, 12);
+  plumbing.turn([px, 1.036, pz], 0xd5772b, [[0, 0, .58], [.012, .151, .79], [.109, .144, 1], [.123, 0, .83]], 14);
+  liquid.turn([px, .318, pz], 0x68ebff, [[0, 0, .72], [.004, .188, .87], [.182, .117, 1],
+    [.519, .093, 1], [.77, .108, 1], [.8, 0, .86]], 14);
+  for (let i = 0; i < 12; i++) {
+    const a = TAU * i / 12;
+    liquid.ball([px + .189 * sin(a), .37, pz + .189 * cos(a)], [.098, i % 2 ? .108 : .068, .081], 0xe0ffff);
+  }
+  for (const s of sides) {
+    const path: Point[] = [];
+    for (let j = 0; j < 6; j++) {
+      const a = .35 + j * .389;
+      path.push([px + s * .534 * sin(a), .328, pz + s * .534 * cos(a)]);
+    }
+    curl(liquid, path, .022, 0xcaffff);
+  }
+  frame.mesh(v.group, v.mat, "Braced water tower");
+  tank.mesh(v.group, v.mat, "Droplet tank with vermilion roof");
+  plumbing.mesh(v.group, v.mat, "Brass elbow and clay trough");
+  liquid.mesh(v.group, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .26 }), "Well water", false);
+  const spray = new ClayBatch();
+  for (let j = 0; j < 9; j++) {
+    const a = TAU * j / 9;
+    spray.ball([sin(a) * .31, .125 + .081 * sin(a * 5), cos(a) * .31], [.038, .069, .035], 0x90f7ff, [.43, a, 0]);
+  }
+  const splash = spray.mesh(v.group, v.mat, "Splash", false);
+  splash.position.set(px, .369, pz);
+  v.group.userData.tick = (t: number) => {
+    splash.scale.y = 1 + .45 * sin(5.46 * t);
+    splash.rotation.y = .27 * sin(1.685 * t);
+  };
+  v.tuft(-1.38, .234, .36);
+  v.tuft(-.865, .832, .308, custard);
+  v.tuft(1.15, -.733, .39, lemon);
+  v.tuft(.48, 1.372, .263);
+}
+
+function share(v: Village) {
+  const border = new ClayBatch(), produce = new ClayBatch(), pennant = new ClayBatch();
+  v.shade(0, .17, 2.02, 1.658);
+  border.pad([0, .064, .13], [3.14, .182, 2.534], .243, wood, [0, 0, 0], true);
+  border.pad([0, .142, .13], [3.16, .143, 2.55], .196, oak);
+  // Eight pumpkins take the left half. Each quarter on the right holds
+  // four plants. The horizontal divider ends inside the central timber.
+  for (const s of sides) {
+    border.pad([s * .758, .218, .13], [1.396, .089, 2.308], .131, 0x894630);
+    for (let j = 0; j < 4; j++) {
+      const z = .13 + (j - 1.5) * .555;
+      border.pad([s * .758, .25, z], [1.322, .092, .516], .122, j % 2 ? 0xaf663d : 0xbf7549);
+      for (let k = 0; k < 2; k++) {
+        const x = s * .758 + (k - .5) * .651;
+        produce.ball([x, .296, z], [.255, .026, .198], 0x713e25);
+        if (s < 0) {
+          for (let b = 0; b < 6; b++) {
+            const a = b * TAU / 6 + .2 * j;
+            produce.ball([x + .099 * sin(a), .475, z + .099 * cos(a)], [.126, .217, .151],
+              b % 2 ? 0xff9220 : 0xffab21, [0, a, 0], 7);
+          }
+          produce.ball([x, .69, z], [.051, .093, .056], darkLeaf, [0, 0, .32]);
+          produce.ball([x + .103, .726, z], [.124, .04, .08], leaf, [0, .15, .21]);
+        } else {
+          const purple = j < 2;
+          produce.ball([x, .51, z], [.219, purple ? .3 : .225, .206], purple ? 0x8c49c9 : 0xe6393a,
+            [0, 0, (k - .5) * .491], 11);
+          for (let b = 0; b < 5; b++) {
+            const a = b * TAU / 5;
+            produce.ball([x + .075 * sin(a) - (k - .5) * .117, purple ? .786 : .726, z + .075 * cos(a)],
+              [.055, .047, .117], b % 2 ? leaf : darkLeaf, [.267, a, 0], 6);
+          }
+        }
+      }
+    }
+  }
+  border.pad([.73, .295, .13], [1.51, .122, .101], .034, oak);
+  border.pad([0, .295, .13], [.131, .13, 2.37], .057, oak);
+  for (const s of sides) pennant.pad([s * .839, .857, -1.09], [.091, 1.72, .103], .036, wood);
+  curl(pennant, [[-.839, 1.652, -1.09], [0, 1.41, -1.09], [.839, 1.652, -1.09]], .028, custard);
+  for (let i = -2; i <= 2; i++) {
+    const x = .314 * i, y = 1.43 + .351 * x * x;
+    pennant.turn([x, y, -1.09], [berry, lemon, 0x51a7e4, lemon, berry][2 + i]!, [[-.328, 0, .73],
+      [-.015, .153, 1], [.008, .136, 1], [.01, 0, .93]], 4, [0, 0, .615 * x]);
+  }
+  border.mesh(v.group, v.mat, "Half and quarter garden beds");
+  produce.mesh(v.group, v.mat, "Pumpkins, eggplants and tomatoes");
+  pennant.mesh(v.group, v.mat, "Farm festival pennants");
+  v.tuft(-1.545, .87, .292, custard);
+  v.tuft(1.534, -.839, .354, lemon);
+  v.group.rotation.y = -.134;
+  v.group.scale.set(.953, 1.06, .953);
+}
+
+function crate(p: ClayBatch, x: number, y: number, z: number, a: number) {
+  const pos = (u: number, h: number, d: number): Point => [x + u * cos(a) + d * sin(a), y + h, z - u * sin(a) + d * cos(a)];
+  p.pad(pos(0, .24, 0), [.56, .48, .53], .047, 0xc67934, [0, a, 0]);
+  for (const s of sides) {
+    p.pad(pos(0, .24 + s * .203, 0), [.614, .093, .594], .039, oak, [0, a, 0]);
+    p.pad(pos(.233 * s, .241, .27), [.081, .47, .055], .021, 0xffd885, [0, a, 0]);
+    p.pad(pos(0, .235, .271), [.537, .059, .049], .021, 0xffda83, [0, a, s * .68]);
+    p.pad(pos(.131 * s, .484, 0), [.205, .044, .51], .021, 0xffb96a, [0, a, 0]);
+  }
+}
+
+function barn(v: Village) {
+  const frame = new ClayBatch(), roof = new ClayBatch(), trim = new ClayBatch(), crates = new ClayBatch();
+  const cx = -.26, cz = -.319;
+  v.shade(cx, cz, 1.858, 1.54);
+  frame.pad([cx, .094, cz], [2.11, .236, 1.821], .128, 0x925144);
+  frame.pad([cx, .641, cz], [1.972, 1.111, 1.676], .082, 0xbb333d);
+  // Extrude the wall through the entire loft. The shoulder of the
+  // gambrel falls under the seam of the two slopes on each side.
+  const outline = new THREE.Shape();
+  outline.moveTo(-.984, 1.038);
+  outline.lineTo(.984, 1.038);
+  outline.lineTo(.984, 1.181);
+  outline.lineTo(.693, 1.676);
+  outline.lineTo(0, 2.048);
+  outline.lineTo(-.693, 1.676);
+  outline.lineTo(-.984, 1.181);
+  outline.closePath();
+  const loft = new THREE.ExtrudeGeometry(outline, {
+    depth: 1.629, bevelSize: .018, bevelThickness: .025, bevelSegments: 2,
+  });
+  const vertices = loft.getAttribute("position"), red = new THREE.Color(0xe54841);
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
+    const shade = 1 - .16 * (y - 1);
+    frame.indices.push(frame.xyz.length / 3);
+    frame.xyz.push(x + cx, y, z + cz - .8145);
+    frame.rgb.push(red.r * shade, red.g * shade, red.b * shade);
+    frame.uv.push(x, y);
+  }
+  loft.dispose();
+  for (const s of sides) {
+    for (let k = -3; k <= 3; k++) {
+      frame.pad([cx + .983 * s, .665, cz + .229 * k], [.064, .971, .221], .026,
+        k % 2 ? 0xf26241 : 0xe54b3d);
+    }
+    for (let k = -4; k <= 4; k++) {
+      frame.pad([cx + k * .214, .665, cz + s * .828], [.207, .976, .065], .031,
+        k % 2 ? 0xf25937 : 0xe94238);
+    }
+    for (const end of sides)
+      trim.pad([cx + .96 * s, .68, cz + end * .815], [.131, 1.102, .132], .046, custard);
+    for (const [x, y, len, a] of [[.908, 1.353, .799, 1.065], [.368, 1.862, .904, .523]] as const) {
+      const tilt: Point = [0, 0, -s * a];
+      roof.pad([cx + s * x, y, cz], [len, .136, 2.02], .06, 0xcc2733, tilt);
+      for (let i = -3; i <= 3; i++) {
+        roof.pad([cx + s * (x + .046 * sin(a)), y + .046 * cos(a), cz + .272 * i],
+          [len + .025, .145, .283], .055, i % 2 ? 0xee4440 : 0xe83936, tilt);
+      }
+      for (const end of sides)
+        trim.pad([cx + s * x, y, cz + end * 1.013], [len + .063, .149, .114], .047, custard, tilt);
+    }
+  }
+  roof.pad([cx, 2.087, cz], [.192, .185, 2.13], .073, 0xf9633c);
+  const front = cz + .893;
+  trim.pad([cx, .654, front], [1.192, 1.098, .12], .046, custard);
+  trim.pad([cx, .627, front + .05], [1.013, .971, .099], .035, 0x99252e);
+  for (const s of sides) {
+    trim.pad([cx, .624, front + .114], [1.351, .092, .071], .031, custard, [0, 0, s * .775]);
+    trim.ball([cx + s * .099, .642, front + .154], [.046, .05, .045], 0x5a3d38);
+  }
+  trim.pad([cx, .62, front + .124], [.061, .99, .049], .024, custard);
+  trim.pad([cx, 1.508, front], [.537, .38, .129], .056, custard);
+  trim.pad([cx, 1.508, front + .053], [.399, .275, .097], .042, 0x64374b);
+  trim.pad([cx, 1.508, front + .106], [.052, .301, .04], .016, custard);
+  // Ventilated cupola and weather cap.
+  roof.pad([cx, 2.125, cz - .31], [.485, .471, .459], .052, custard);
+  for (let k = 0; k < 3; k++)
+    roof.pad([cx, 2.141 + k * .069, cz - .079], [.306, .044, .04], .016, 0x9e633f);
+  roof.turn([cx, 2.344, cz - .31], 0x3d7480, [[-.045, 0, .59], [-.033, .468, .72], [.04, .498, 1],
+    [.251, .068, 1], [.276, 0, 1]], 4, [0, TAU / 8, 0]);
+  roof.ball([cx, 2.611, cz - .31], [.067, .077, .067], lemon);
+  crate(crates, .946, 0, .695, .063);
+  crate(crates, .917, .491, .671, -.102);
+  crate(crates, 1.263, 0, 1.202, .305);
+  v.shade(1.05, .886, .793, .767);
+  frame.mesh(v.group, v.mat, "Planked gambrel barn");
+  roof.mesh(v.group, v.mat, "Tile roof and vented cupola");
+  trim.mesh(v.group, v.mat, "Ivory trim and cross-braced doors");
+  crates.mesh(v.group, v.mat, "Stacked shipping crates");
+  v.tree(1.137, -.799, 1.581);
+  v.tuft(-1.41, .486, .386, lemon);
+  v.tuft(-1.124, .937, .284, custard);
+  v.group.rotation.y = -.273;
+  v.group.scale.set(.955, .959, .955);
+}
+
+export function makeSecondLandmark(id: Place): THREE.Group {
+  const village = new Village();
+  village.group.name = id;
+  switch (id) {
+    case "flowers": flowers(village); break;
+    case "road": road(village); break;
+    case "water": water(village); break;
+    case "share": share(village); break;
+    case "barn": barn(village); break;
+    default: throw new Error("Unknown village landmark " + id);
+  }
+  return village.finish(id);
+}

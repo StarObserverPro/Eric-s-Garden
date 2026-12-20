@@ -139,3 +139,14 @@
   .work-action { font-size:14px; line-height:1.32; }
   #workshop .work-aux .cream { padding:.32em .62em; }
 }
+
+@media (min-aspect-ratio:1.02) and (min-height:561px) {
+  .work-page:has([data-engine=three]) {
+    grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);
+    padding:clamp(12px,1.4vw,24px); padding-right:clamp(20px,2.6vw,40px); column-gap:2.3vw;
+  }
+}
+.sb-viewport:has([data-engine=three]) {
+  border-radius:1.25em; overflow:hidden;
+  background:radial-gradient(ellipse at 47% 42%,#ffefc4,#ffe7ad 58%,#f5d397);
+}

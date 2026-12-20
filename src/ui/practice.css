@@ -485,3 +485,63 @@ body:has(#practiceDialog[open] > .is-task) :is(header, .order, .play-controls, #
 @media (min-aspect-ratio: 11/10) {
   #practiceDialog .practice-work:has(.garden-resume) .practice-feedback { flex-direction: column; }
 }
+
+/* Keep the physical stall mounted between answers. The pictorial version
+   remains usable during loading and whenever WebGL is unavailable. */
+.market-stage {
+  width: 100%;
+  min-width: 0;
+  position: relative;
+  flex: 1 1 0;
+  min-height: clamp(102px, 18dvh, 228px);
+  border-radius: 1em;
+  overflow: hidden;
+  touch-action: none;
+}
+.market-stage:not([data-engine="three"]) {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+#practiceDialog .market-stage button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 3px;
+  font-size: 15px;
+}
+#practiceDialog .practice-board:has(.market-stage[data-engine="three"]) {
+  gap: clamp(5px, 1.1vmin, 13px);
+  background: linear-gradient(175deg, #fff6d5, #ffedb7 65%, #ffdda5);
+}
+#practiceDialog .market-stage[data-engine="three"] ~ .practice-equation {
+  font-size: min(86cqi / var(--slots), 7.4dvh, 79px);
+  margin-bottom: 0;
+}
+#practiceDialog .market-stage[data-engine="three"] ~ .story-answer {
+  font-size: clamp(27px,6.4dvh,70px);
+  margin-bottom: 0;
+}
+#practiceDialog .practice-board:has(.market-stage[data-engine="three"]) .practice-task {
+  margin-top: 0;
+  font-size: clamp(16px,min(5.5cqi,3.84dvh),53px);
+  line-height: 1.23;
+}
+.practice-board:not(.open-hint) .market-stage[data-engine="three"] ~ .practice-picture,
+#practicePage:has(.market-stage[data-engine="three"]) .market-backup,
+#practicePage:not(:has(.market-stage[data-engine="three"])) .market-instructions {
+  display: none;
+}
+#practiceDialog .market-serve {
+  --face: #ffdc63;
+  --edge: #f1a332;
+  --key-text: #593412;
+  margin-bottom: .75em;
+}
+@media (max-width:390px), (max-height:520px) {
+  #practiceDialog .market-stage { min-height:88px; }
+  #practiceDialog .market-stage[data-engine="three"] ~ .practice-equation { font-size:min(29px, 87cqi / var(--slots)); }
+  #practiceDialog .practice-board:has(.market-stage[data-engine="three"]) .practice-task { font-size:15px; }
+  #practiceDialog .market-serve { min-height:44px; margin-bottom:7px; }
+  .market-instructions { font-size:13px; }
+}

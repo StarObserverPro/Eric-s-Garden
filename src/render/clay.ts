@@ -7,7 +7,7 @@ const landmarkX = -3.23, landmarkZ = -4.62;
 
 // Clay grain, including short thumbprints. Red carries relief; the compressed
 // ridges in the same pattern are a little smoother in the green channel.
-function thumbprints(random: () => number) {
+export function thumbprints(random: () => number) {
   const size = 256, data = new Uint8Array(size * size * 4);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {

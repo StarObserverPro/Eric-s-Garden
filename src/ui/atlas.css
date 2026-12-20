@@ -94,3 +94,29 @@ body > header h1 { position: absolute; left: 50%; transform: translateX(-50%) ro
   .atlas-pin>span {font-size:12px;}
   .map-controls span {font-size:12px;}
 }
+
+.atlas-window[data-engine=three] .atlas-land {
+  transform:none!important; transition:none!important; pointer-events:none;
+}
+.atlas-window[data-engine=three] .atlas-land > canvas,
+#atlas:not(:has(.atlas-window[data-engine=three])) .map-turn { display:none; }
+.atlas-window[data-engine=three] .atlas-pin {
+  left:var(--pin-x)!important; top:var(--pin-y)!important;
+  width:auto; height:auto; min-height:38px; pointer-events:auto;
+  justify-content:center; transform:translate(-50%,-50%);
+}
+.atlas-window[data-engine=three] .atlas-pin>i:not(:empty) { right:-.62em; top:-.9em; }
+#atlas .map-turn { font:700 clamp(19px,2.7dvh,28px)/1 Arial,sans-serif; padding:0; min-width:1.85em; height:1.8em; }
+@media(max-width:540px),(max-height:470px) {
+  #atlas:has(.atlas-window[data-engine=three]) .map-controls span {display:none;}
+  .atlas-window[data-engine=three] .atlas-pin>span { padding:.35em .4em; }
+}
+
+.atlas-window[data-engine=loading] {
+  background:radial-gradient(ellipse at 50% 46%,#fff2b2,#afdd79 65%,#83bc69);
+}
+.atlas-window[data-engine=loading] .atlas-land { visibility:hidden; }
+.atlas-window[data-engine=loading]:after {
+  content:"正在打开菜园…"; position:absolute; left:50%; top:48%; transform:translate(-50%,-50%);
+  color:#275d39; font-size:clamp(18px,3.1vmin,32px); white-space:nowrap;
+}
