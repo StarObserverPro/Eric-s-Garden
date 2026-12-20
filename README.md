@@ -1,6 +1,6 @@
 # Eric 的秘密菜园 · 充气玩具版
 
-从全景直接去种菜、赶集或八处几何场地。拖动地图可以平移，双指、滚轮或加减键可以缩放。点地标或下方的牌子就能进入，点「全景」返回。各处都能随时进，不需要先通关别的地方。
+从全景直接去种菜、赶集或八处几何场地。拖动地图可以平移，双指、滚轮或加减键可以缩放。按弯箭头转动视角。点立体地标或下方的牌子就能进入，点「全景」返回。各处都能随时进，不需要先通关别的地方。
 
 ## 在农场里做几何
 
@@ -17,7 +17,7 @@
 | 分地 | 在格子上表示分数，尝试把地分成面积相等、形状不同的两块 |
 | 装箱 | 叠放箱子，按正面和侧面的轮廓搭出尽量省箱子的堆法 |
 
-选中的格子和围栏可以再点一次取消，也可以一路划过。点空地放苗盘，再拖动它。每道几何题单独记住摆放和填写的数字，换题后还可以回来改。集市会保留一组订单的装货进度。
+拖动田边的草地可以绕着田看，点「俯视」检查行列，点「复位」回到原角度。点转动按钮只会移动镜头。选中的格子和围栏可以再点一次取消，也可以一路划过。点空地放苗盘，再拖动它。每道几何题单独记住摆放和填写的数字，换题后还可以回来改。集市里点菜筐加一件，点秤退回一件，按装货键交货。离开集市会保留订单进度。
 
 ## 从播种到分菜
 
@@ -64,16 +64,16 @@ npm run dev
 
 ## 开发入口
 
-主画面用 Three.js 和 WebGL 2 绘制。没有 WebGL 2 的设备可以用 Canvas 2D 继续玩。[第 10 版源码和文档](https://github.com/StarObserverPro/Eric-s-Garden/tree/archive/v10-vgpu)保存在同一仓库。[新旧版对照](UPGRADE_NOTES.md)介绍了如何在同一页切换两版，或并排试玩同一关。
+全景、集市、八个几何区和原菜园都用 Three.js 与 WebGL 2 绘制。全景与各工坊共用一个渲染器，切换地点时暂停原场景并清理对象。几何操作与镜头各自独立。WebGL 2 不可用或勾选兼容画面时，用 Canvas、SVG 和可点击的格子接续原存档。[第 10 版源码和文档](https://github.com/StarObserverPro/Eric-s-Garden/tree/archive/v10-vgpu)保存在同一仓库。[新旧版对照](UPGRADE_NOTES.md)介绍了如何在同一页切换两版，或并排试玩同一关。
 
 | 要改什么 | 从哪里看 |
 | --- | --- |
-| 全景和独立任务 | [全景入口](src/ui/atlas.ts)、[地图绘制](src/render/farm-atlas.ts)、[进度和地点](src/game/farm-map.ts)、[农事和集市订单](src/game/farm-errands.ts) |
-| 几何 | [任务界面](src/ui/workshop.ts)、[格子和围栏](src/ui/field-board.ts)、[喷头和堆箱](src/ui/space-board.ts)、[题目接口](src/game/geometry.ts) |
+| 全景和独立任务 | [全景入口](src/ui/atlas.ts)、[三维地图](src/render/atlas-model.ts)、[兼容地图](src/render/farm-atlas.ts)、[进度和地点](src/game/farm-map.ts)、[农事和集市订单](src/game/farm-errands.ts) |
+| 几何 | [任务界面](src/ui/workshop.ts)、[格子和围栏](src/ui/field-board.ts)、[喷头和堆箱](src/ui/space-board.ts)、[田地造型](src/render/field-model.ts)、[喷灌与仓库](src/render/space-model.ts)、[题目接口](src/game/geometry.ts) |
 | 关卡、照料、收获、分篮 | [菜园模型](src/game/model.ts)、[数量与分配](src/game/arithmetic.ts)、[分菜任务](src/game/sharing.ts) |
 | 出题、错题与统计 | [题目生成](src/game/practice.ts)、[成长题](src/game/growth-problems.ts)、[口算记录](src/game/practice-book.ts)、[练习界面](src/ui/practice.ts) |
 | 操作和弹窗 | [应用入口](src/main.ts)、[界面组件](src/ui/)、[浇水动画](src/ui/watering.ts) |
-| 画面、镜头和点击位置 | [视图接口](src/render/view.ts)、[调度与回退](src/render/runtime.ts)、[三维菜园](src/render/three.ts)、[兼容画面](src/render/flat.ts) |
+| 画面、镜头和点击位置 | [视图接口](src/render/view.ts)、[调度与回退](src/render/runtime.ts)、[三维菜园](src/render/three.ts)、[公共相机与交互](src/render/diorama-engine.ts)、[三维摊位](src/render/market-model.ts)、[兼容画面](src/render/flat.ts) |
 | 果蔬和地面造型 | [充气果蔬](src/render/toys.ts)、[彩泥菜地](src/render/clay.ts)、[远景绘制](src/render/landscape.ts) |
 
 [开发约定](AGENTS.md) · [验收方法](docs/VERIFICATION.md) · [合并与发布](docs/RELEASE_WORKFLOW.md)

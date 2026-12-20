@@ -56,3 +56,20 @@
 .geo-piece {display:grid; place-content:center; width:3.3em; height:3.3em; grid-auto-rows:1em; grid-auto-columns:1em;}
 .geo-piece i { background:#32a5df; border-radius:25%; border:1px solid #1a628f; }
 @keyframes bud {0%{filter:brightness(1.35)}100%{filter:none}}
+.field-fit { position:relative; }
+.field-fit[data-engine=three] {
+  overflow:hidden; border-radius:1.25em; background:#b2d876;
+}
+.field-fit[data-engine=three] .geo-grid {
+  --unit:100px; position:absolute; left:0; top:0; transform-origin:0 0;
+  transform:var(--project); border-radius:0; background:none; box-shadow:none; pointer-events:none;
+}
+.field-fit[data-engine=three] .geo-grid button {
+  opacity:0; border-radius:0; animation:none; border:0; background:none; box-shadow:none;
+}
+.field-fit[data-engine=three] .geo-grid button:enabled { pointer-events:auto; }
+.field-fit[data-engine=three] .geo-grid button:enabled:is(:focus-visible,:hover) {
+  opacity:1; box-shadow:inset 0 0 0 5px #fff297; background:#ffe6824a; border-radius:12px;
+}
+.field-fit[data-engine=three] .geo-grid :is(button > *, .geo-axis),
+.field-fit[data-engine=three] .geo-grid button:after { display:none; }

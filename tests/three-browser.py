@@ -109,3 +109,109 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
             check_frame(page, f"three-{district}")
             click('button[data-plot="0"]')
             assert saved(page)["harvested"][crops[0]] == 1
+
+    # Work the actual model, rotating before a press to catch stale hit targets.
+    with session(browser, "farm-three", 1024, 768, strict_console=True) as (page, click):
+        page.set_default_timeout(45000)
+        live = '[data-engine="three"] > canvas.diorama-canvas'
+
+        def scene(area):
+            canvas = page.locator(area + " " + live)
+            canvas.wait_for()
+            assert canvas.evaluate("c => !!c.getContext('webgl2') && c.width > 1 && c.height > 1")
+            assert page.locator("canvas.diorama-canvas").count() == 1
+            return canvas.bounding_box()
+
+        def enter(place):
+            scene("#atlas")
+            click(f'[data-place="{place}"]')
+            return scene("#practiceDialog" if place == "market" else "#geoBoard")
+
+        scene("#atlas")
+        assert page.locator(".atlas-pin:visible").count() == 10
+        tag = page.locator('[data-place="field"]')
+        pos = tag.bounding_box()
+        click('[aria-label="向右转动地图"]')
+        page.wait_for_function("""p => Math.abs(document.querySelector('[data-place="field"]')
+            .getBoundingClientRect().y-p.y)>20""", arg=pos)
+        click('[aria-label="回到全景"]')
+        page.wait_for_function("""p => Math.abs(document.querySelector('[data-place="field"]')
+            .getBoundingClientRect().y-p.y)<2""", arg=pos)
+        x, y = pos["x"] + pos["width"]/2, pos["y"] + pos["height"]/2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 42, y + 10, steps=4)
+        page.mouse.up()
+        page.wait_for_function("""p => document.querySelector('[data-place="field"]')
+            .getBoundingClientRect().x>p.x+26""", arg=pos)
+        assert page.locator("#atlas").is_visible()
+        click('[aria-label="回到全景"]')
+        tag.wait_for()
+        enter("field")
+        first = page.locator(".geo-tile").first
+        root = page.locator(".geo-grid")
+        matrix = root.evaluate("el => getComputedStyle(el).transform")
+        click('[aria-label="向右转动视角"]')
+        page.wait_for_function("m => getComputedStyle(document.querySelector('.geo-grid')).transform !== m", arg=matrix)
+        first.click()
+        assert first.get_attribute("aria-pressed") == "true"
+        page.locator("#geoNumber").fill("6")
+        click("#geoCheck")
+        page.locator('#geoNotice[data-status="retry"]').wait_for()
+        page.reload(timeout=45000)
+        scene("#geoBoard")
+        assert first.get_attribute("aria-pressed") == "true"
+        assert page.locator("#geoNumber").input_value() == "6"
+        click("#geoBack")
+        enter("fence")
+        click('[aria-label="向左转动视角"]')
+        click('[data-edge="h:1:1"]')
+        assert page.locator('[data-edge="h:1:1"]').get_attribute("aria-pressed") == "true"
+        click("#geoBack")
+        b = enter("water")
+        page.mouse.click(b["x"] + b["width"]*.76, b["y"] + (b["height"]-42)/2)
+        assert page.locator(".sb-controls output").inner_text() == "东"
+        click("#geoCheck")
+        page.locator("#geoNext").wait_for()
+        click('[aria-label="从上往下看"]')
+        assert page.locator(".sb-controls output").inner_text() == "东"
+        click("#geoBack")
+        b = enter("barn")
+        click('[aria-label="从上往下看"]')
+        page.mouse.click(b["x"] + b["width"]*.5, b["y"] + (b["height"]-42)*.5)
+        assert page.locator(".sb-pad button").inner_text() == "1"
+        click("#geoBack")
+        b = enter("market")
+        page.mouse.click(b["x"]+b["width"]*.27,b["y"]+b["height"]*.56)
+        page.locator(".market-serve").wait_for()
+        assert page.locator(".practice-equation").get_attribute("aria-label") == "3 + 4 = 1"
+        click("#closePractice")
+        enter("field")
+        assert first.get_attribute("aria-pressed") == "true"
+        page.locator("#geoBoard .diorama-canvas").evaluate(
+            "c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
+        page.locator('.field-fit[data-engine="flat"]').wait_for()
+        assert first.get_attribute("aria-pressed") == "true"
+        first.click()
+        assert first.get_attribute("aria-pressed") == "false"
+
+    with session(browser, "farm-touch", 390, 844, touch=True, strict_console=True) as (page, click):
+        page.set_default_timeout(45000)
+        page.locator("#atlas " + live).wait_for()
+        assert page.locator(".atlas-pin").evaluate_all("""buttons => buttons.every(b => {
+            const r=b.getBoundingClientRect();
+            return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+        })""")
+        click('[data-place="nursery"]')
+        page.locator("#geoBoard " + live).wait_for()
+        click('[aria-label="向右转动视角"]')
+        click('[data-cell="6"]')
+        assert page.locator('[data-cell="6"]').get_attribute("aria-pressed") == "true"
+        click("#geoBack")
+        page.locator("#atlas " + live).wait_for()
+        click('[data-place="barn"]')
+        click('.geo-level[data-level="4"]')
+        page.locator("#geoBoard " + live).wait_for()
+        pad = page.locator(".sb-pad").bounding_box()
+        goals = page.locator(".sb-goals").bounding_box()
+        assert pad["x"]+pad["width"] <= goals["x"]+1 or pad["y"]+pad["height"] <= goals["y"]+1

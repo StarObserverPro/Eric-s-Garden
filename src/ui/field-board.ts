@@ -1,3 +1,4 @@
+import { mountDiorama } from "../render/diorama";
 import type { Draft, Grid, Zone, Point } from "../game/geometry";
 import { orientPiece } from "../game/shape-jobs";
 import { cropArt } from "./arithmetic-art";
@@ -25,13 +26,29 @@ export function fieldBoard(host:HTMLElement, zone:Zone, g:Grid, d:Draft, changed
   area.className = "field-fit";
   area.append(field);
   host.append(area);
+  const view = mountDiorama(area, async () => {
+    const { makeFieldModel } = await import("../render/field-model");
+    const model = makeFieldModel(zone,g,d);
+    return {
+      ...model, idle:false, width:cols+1.09, depth:rows+1.09, height:.94, yaw:-6, elevation:58, centerY:.08,
+      project(project) {
+        // The buttons are invisible accessible hit regions in the exact plane
+        // of the soil. Three points fully specify an orthographic projection.
+        const o=project(-cols/2,0,-rows/2);
+        const u=project(1-cols/2,0,-rows/2), v=project(-cols/2,0,1-rows/2);
+        const matrix=[(u.x-o.x)/100,(u.y-o.y)/100,(v.x-o.x)/100,(v.y-o.y)/100,o.x,o.y];
+        field.style.setProperty("--project","matrix("+matrix.join(",")+")");
+      }
+    };
+  });
   const tiles:HTMLButtonElement[]=[];
   const edges = new Map<string,HTMLButtonElement>();
-  let drag: { add:boolean; visited:Set<string>; dx:number; dy:number; pointer:number } | undefined;
+  let drag: { add:boolean; visited:Set<string>; dx:number; dy:number; pointer:number; pending?:string; x:number; y:number } | undefined;
 
   function sync() {
     tiles.forEach((b,i) => b.setAttribute("aria-pressed",String(d.cells.includes(i))));
     edges.forEach((b,key) => b.setAttribute("aria-pressed",String(d.edges.includes(key))));
+    view.update();
     changed();
   }
   function locate(i:number, dx=0, dy=0) {
@@ -73,8 +90,9 @@ export function fieldBoard(host:HTMLElement, zone:Zone, g:Grid, d:Draft, changed
         dx=Number(key)%cols - Math.min(...d.cells.map(i=>i%cols));
         dy=Math.floor(Number(key)/cols)-Math.min(...d.cells.map(i=>Math.floor(i/cols)));
       }
-      drag = {add,visited:new Set([key]),dx,dy,pointer:e.pointerId};
-      mark(key,add);
+      const pending = e.pointerType==="touch" && area.dataset.engine==="three" ? key : undefined;
+      drag = {add,visited:new Set([key]),dx,dy,pointer:e.pointerId,pending,x:e.clientX,y:e.clientY};
+      if (!pending) mark(key,add);
     };
   }
   function visit(e:PointerEvent) {
@@ -87,13 +105,21 @@ export function fieldBoard(host:HTMLElement, zone:Zone, g:Grid, d:Draft, changed
     drag.visited.add(key);
     mark(key,drag.add);
   }
+  area.addEventListener("multitouch", () => { drag=undefined; });
   field.onpointermove = e => {
+    if (drag?.pointer===e.pointerId && drag.pending) {
+      if (Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7) return;
+      mark(drag.pending,drag.add);
+      drag.pending=undefined;
+    }
     const updates = e.getCoalescedEvents?.() ?? [];
     for (const p of updates) visit(p);
     visit(e);
   };
   field.onpointerup = field.onpointercancel = field.onlostpointercapture = e => {
-    if (drag?.pointer===e.pointerId) drag=undefined;
+    if (drag?.pointer!==e.pointerId) return;
+    if (e.type==="pointerup" && drag.pending) mark(drag.pending,drag.add);
+    drag=undefined;
   };
   for (let i=0;i<cols*rows;i++) {
     const b=document.createElement("button");

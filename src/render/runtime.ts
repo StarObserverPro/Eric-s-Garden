@@ -1,3 +1,4 @@
+import { stopDiorama } from "./diorama";
 import { CROPS, MAX_STAGE, weatherIdForState, type GameState } from "../game/model";
 import { makeFlat } from "./flat";
 import { sceneAt } from "../game/journey";
@@ -250,6 +251,7 @@ export function createRuntime(
     frame = 0;
     frozen = true;
     if (!e.persisted) {
+      stopDiorama();
       closing = true;
       observer.disconnect();
       canvas.removeEventListener("webglcontextlost", onLoss);
@@ -262,6 +264,7 @@ export function createRuntime(
     resize();
   });
   function setActive(value:boolean) {
+    stopDiorama();
     active=value;
     if (active) resize();
     else {

@@ -1,3 +1,5 @@
+import { mountDiorama } from "../render/diorama";
+import type { Site } from "../render/atlas-model";
 import { drawAtlas } from "../render/farm-atlas";
 import { labels, places, type Place, type AtlasSave, TASKS } from "../game/farm-map";
 import { hudArtImage } from "./general-hud-art";
@@ -17,9 +19,11 @@ export function mountAtlas(enter: (place: Place) => void) {
     </div>
     <div class="map-controls">
       <span>拖动地图 · 选个地方开工</span>
+      <button type="button" class="map-turn" aria-label="向左转动地图">↶</button>
       <button type="button" aria-label="缩小地图">−</button>
       <button type="button" aria-label="回到全景">全景</button>
       <button type="button" aria-label="放大地图">+</button>
+      <button type="button" class="map-turn" aria-label="向右转动地图">↷</button>
     </div>`;
   document.body.append(root);
   root.querySelector(".atlas-hud")!.prepend(document.querySelector("h1")!.cloneNode(true));
@@ -31,13 +35,16 @@ export function mountAtlas(enter: (place: Place) => void) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let w = 0, h = 0, x = 0, y = 0, scale = 1, busy = false;
   let points: {id: Place, x: number, y: number}[] = [];
+  let scene:ReturnType<typeof mountDiorama> | undefined;
+  let sites:Site[] = [];
+  const in3D = () => stage.dataset.engine === "three";
   const links = places.map(id => {
     const btn = document.createElement("button");
     btn.className = "atlas-pin";
     btn.dataset.place = id;
     btn.innerHTML = `<span><b>${labels[id][0]}</b><small>${labels[id][1]}</small></span><i></i>`;
     btn.addEventListener("click", e => {
-      if (e.detail === 0 || !moved) focusPlace(id);
+      if (e.detail === 0 || !(in3D() ? scene?.moved : moved)) focusPlace(id);
     });
     btn.addEventListener("focus", () => {
       if (btn.matches(":focus-visible") && !busy) {
@@ -59,12 +66,23 @@ export function mountAtlas(enter: (place: Place) => void) {
     world.style.transform = `translate3d(${x}px,${y}px,0) scale(${scale})`;
   }
   function reset(animate = true) {
+    scene?.reset();
     x = y = 0; scale = 1;
     transform(animate);
   }
+  function drawFallback() {
+    if (root.hidden || stage.dataset.engine!=="flat") return;
+    const size = parseFloat(world.style.getPropertyValue("--landmark"));
+    const dpr = Math.min(2.8, Math.max(1.35,devicePixelRatio), Math.sqrt(7800000 / (3.24*w*h)), 4060/Math.max(w,h)/1.8);
+    canvas.width = Math.ceil(w*1.8*dpr); canvas.height = Math.ceil(h*1.8*dpr);
+    const ctx = canvas.getContext("2d")!;
+    ctx.setTransform(dpr,0,0,dpr,.4*w*dpr,.4*h*dpr);
+    drawAtlas(ctx,w,h,points,size);
+  }
+  new MutationObserver(drawFallback).observe(stage,{attributes:true,attributeFilter:["data-engine"]});
   function resize() {
     if (root.hidden || !root.clientWidth || !root.clientHeight) return;
-    if (w === root.clientWidth && h === root.clientHeight) return;
+    if (w === root.clientWidth && h === root.clientHeight && scene) return;
     w = root.clientWidth; h = root.clientHeight;
     const tall = w < h * 1.02;
     // Reflow rows as destinations are added. A row never needs horizontal scrolling.
@@ -82,25 +100,30 @@ export function mountAtlas(enter: (place: Place) => void) {
     const area = Math.min(w * .965, spacing * columns * 1.62);
     const offset = (w - area)/2;
     points = [];
+    sites = [];
+    const spread = tall ? 5.72 : Math.min(7.25, Math.max(5.7,w/h*4.15));
+    const stride = tall ? Math.max(6,Math.min(8.8,h/w*4)) : 6.35;
     for (let r=0; r<counts.length; r++) {
       const n = counts[r]!;
       const gap = area / (n + (columns-n)*.42);
       const inset = offset + (area - gap * n)/2;
       for (let c=0; c<n; c++) {
+        sites.push({id:places[points.length]!,x:(c-(n-1)/2)*spread*(1+.11*(columns-n)),z:(r-(rows-1)/2)*stride});
         points.push({id:places[points.length]!, x:inset + (c+.5)*gap, y:top + (r+.45)*spacing});
       }
     }
-    const dpr = Math.min(2.8, Math.max(1.35,devicePixelRatio), Math.sqrt(7800000 / (3.24*w*h)), 4060/Math.max(w,h)/1.8);
-    canvas.width = Math.ceil(w*1.8*dpr); canvas.height = Math.ceil(h*1.8*dpr);
-    const ctx = canvas.getContext("2d")!;
-    ctx.setTransform(dpr,0,0,dpr,.4*w*dpr,.4*h*dpr);
-    drawAtlas(ctx,w,h,points,size);
     world.style.setProperty("--landmark",size+"px");
     world.style.setProperty("--tag",Math.min(Math.max(size*.108,13),Math.max(12,w/columns*.134),23)+"px");
     points.forEach(({x,y},i) => {
       links[i]!.style.left = x+"px";
       links[i]!.style.top = y+"px";
     });
+    if (!busy) {
+      scene = mountDiorama(stage, async () => {
+        const { makeAtlasModel } = await import("../render/atlas-model");
+        return makeAtlasModel(sites,links,focusPlace);
+      });
+    }
     reset(false);
   }
   function zoom(k: number, cx=w/2, cy=h/2, animate=true) {
@@ -121,7 +144,9 @@ export function mountAtlas(enter: (place: Place) => void) {
     scale = Math.max(2.35, scale*1.32);
     x = w/2-p.x*scale; y = h/2-p.y*scale;
     root.classList.add("arriving");
-    transform(true,true);
+    const site = sites.find(s => s.id===id);
+    if (in3D() && site) scene?.focus(site.x,site.z);
+    else transform(true,true);
     window.setTimeout(() => {
       root.hidden = true;
       busy = false;
@@ -138,7 +163,7 @@ export function mountAtlas(enter: (place: Place) => void) {
     return {x:(a!.x+b!.x)/2, y:(a!.y+b!.y)/2, gap:Math.max(1,Math.hypot(a!.x-b!.x,a!.y-b!.y))};
   }
   stage.onpointerdown = e => {
-    if (e.button !== 0 || busy || pointers.size >= 2) return;
+    if (in3D() || e.button !== 0 || busy || pointers.size >= 2) return;
     (e.target as Element).setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     moved = pointers.size > 1;
@@ -162,17 +187,19 @@ export function mountAtlas(enter: (place: Place) => void) {
   };
   stage.onlostpointercapture = stage.onpointercancel = stage.onpointerup = e => { pointers.delete(e.pointerId); };
   stage.addEventListener("wheel",e => {
-    if (e.ctrlKey) return;
+    if (in3D() || e.ctrlKey) return;
     e.preventDefault();
     zoom(scale*Math.exp(-e.deltaY*.0017), e.clientX,e.clientY,false);
   },{passive:false});
-  const [less,home,more] = root.querySelectorAll<HTMLButtonElement>(".map-controls button");
-  less!.onclick = () => zoom(scale/1.35);
+  const [left,less,home,more,right] = root.querySelectorAll<HTMLButtonElement>(".map-controls button");
+  left!.onclick = () => scene?.turn(-22.5);
+  right!.onclick = () => scene?.turn(22.5);
+  less!.onclick = () => in3D() ? scene?.zoom(1/1.35) : zoom(scale/1.35);
   home!.onclick = () => { if (!busy) reset(); };
-  more!.onclick = () => zoom(scale*1.35);
+  more!.onclick = () => in3D() ? scene?.zoom(1.35) : zoom(scale*1.35);
   new ResizeObserver(resize).observe(root);
   return {
-    hide() { root.hidden = true; },
+    hide() { root.hidden = true; scene?.dispose(); scene=undefined; pointers.clear(); },
     show(garden:GameState, data:AtlasSave) {
       root.hidden = false;
       bank.querySelector("b")!.textContent = String(garden.stars);

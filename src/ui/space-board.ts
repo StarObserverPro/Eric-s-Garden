@@ -1,5 +1,6 @@
 import type { Draft, Job } from "../game/geometry";
 import { turn, wet, type SpaceJob } from "../game/space-jobs";
+import { mountDiorama } from "../render/diorama";
 import "./space-board.css";
 
 type WaterPlan = Extract<SpaceJob, { kind: "water" }>["plan"];
@@ -71,12 +72,26 @@ function makeButton(text: string, click: () => void) {
   return button;
 }
 
-function mountWater(root: HTMLElement, plan: WaterPlan, values: number[], changed: () => void) {
+function spaceView(parent:HTMLElement, job:SpaceJob, values:number[], choose:(index:number)=>void) {
+  const stage = document.createElement("div");
+  stage.className = "sb-stage";
+  parent.append(stage);
+  return mountDiorama(stage, async () => {
+    const { makeSpaceModel } = await import("../render/space-model");
+    return makeSpaceModel(job, values, choose);
+  });
+}
+
+function mountWater(root: HTMLElement, job: Extract<SpaceJob, {kind:"water"}>, values: number[], changed: () => void) {
+  const plan = job.plan;
   const rotating = plan.mode !== "angle";
   const fanning = plan.mode === "angle" || plan.mode === "cover";
-  root.innerHTML = `<svg class="sb-dial" role="img" viewBox="-165 -165 330 333"></svg>
+  root.innerHTML = `<div class="sb-viewport"><svg class="sb-dial" role="img" viewBox="-165 -165 330 333"></svg></div>
     <div class="sb-controls"><output aria-live="polite"></output></div>`;
   const dial = root.querySelector("svg")!;
+  const viewport = root.querySelector<HTMLElement>(".sb-viewport")!;
+  viewport.setAttribute("role","group");
+  dial.setAttribute("aria-hidden","true");
   const controls = root.querySelector<HTMLElement>(".sb-controls")!;
   const status = root.querySelector("output")!;
   const narrower = makeButton("收窄", () => adjust(1, -1));
@@ -92,9 +107,17 @@ function mountWater(root: HTMLElement, plan: WaterPlan, values: number[], change
     });
   }
   if (fanning) controls.append(narrower, wider);
+  const view = spaceView(viewport,job,values,ray => {
+    if (rotating) adjust(0, ray - values[0]!);
+    else {
+      const span = turn(ray - values[0]!);
+      adjust(1, Math.min(span, 8 - span) - values[1]!);
+    }
+  });
   function adjust(index: number, delta: number) {
     values[index] = index === 0 ? turn(values[0]! + delta) : Math.min(4, Math.max(0, values[1]! + delta));
     paint();
+    view.update();
     changed();
   }
   function paint() {
@@ -102,7 +125,7 @@ function mountWater(root: HTMLElement, plan: WaterPlan, values: number[], change
     dial.innerHTML = compass(plan, a, w);
     const state = [rotating ? compassNames[a] : "", fanning ? `${w * 45}°` : ""].filter(Boolean).join(" ");
     status.textContent = state;
-    dial.setAttribute("aria-label", [
+    viewport.setAttribute("aria-label", [
       `喷头朝${compassNames[a]}，水幕宽 ${w * 45} 度`,
       plan.mode === "turn" ? `起点在${compassNames[plan.start]}` : "",
       ...plan.vegetables.map(v => `${compassNames[v]}边有萝卜`),
@@ -153,14 +176,19 @@ function silhouette(label: string, outline: number[], color: string) {
     <svg role="img" aria-label="${label}，从左到右高度 ${outline.join("、")}" viewBox="0 0 ${outline.length * 24} 72">${boxes}</svg></div>`;
 }
 
-function mountBarn(root: HTMLElement, plan: BarnPlan, values: number[], changed: () => void) {
+function mountBarn(root: HTMLElement, job: Extract<SpaceJob, {kind:"barn"}>, values: number[], changed: () => void) {
+  const plan = job.plan;
   const { cols, rows, front, right } = plan;
-  root.innerHTML = `<div class="sb-model"></div>
+  root.innerHTML = `<div class="sb-viewport"><div class="sb-model"></div></div>
     <div class="sb-editor"><span>俯视图</span><div class="sb-pad" style="--sx:${cols};--sy:${rows}"></div>
-      <small>点格子叠箱</small></div>`;
+      <small>也能点箱子叠放</small></div>`;
   if (front || right) root.insertAdjacentHTML("beforeend", `<div class="sb-goals">
     ${front ? silhouette("目标正面", front, "#228cc9") : ""}
     ${right ? silhouette("目标右侧", right, "#ea8227") : ""}</div>`);
+  const viewport = root.querySelector<HTMLElement>(".sb-viewport")!;
+  viewport.setAttribute("role","group");
+  viewport.setAttribute("aria-label","装卸台，蓝边是正面，橙边是右侧。点货位叠箱。");
+  const view = spaceView(viewport,job,values,cycle);
   const model = root.querySelector<HTMLElement>(".sb-model")!;
   const pad = root.querySelector<HTMLElement>(".sb-pad")!;
   const cells = values.map((_, i) => makeButton("", () => cycle(i)));
@@ -172,6 +200,7 @@ function mountBarn(root: HTMLElement, plan: BarnPlan, values: number[], changed:
   function cycle(i: number) {
     values[i] = (values[i]! + 1) % 4;
     paint();
+    view.update();
     changed();
   }
   function paint() {
@@ -187,13 +216,14 @@ function mountBarn(root: HTMLElement, plan: BarnPlan, values: number[], changed:
 }
 
 export function renderSpaceBoard(host: HTMLElement, job: Job, draft: Draft, onChange: () => void): void {
-  const { kind, plan } = job as SpaceJob;
+  const space = job as SpaceJob;
+  const { kind } = space;
   const initial = job.initial!.values!;
   if (draft.values.length !== initial.length || draft.values.some((v, i) =>
     !Number.isInteger(v) || v < 0 || v > (kind === "barn" ? 3 : i ? 4 : 7))) draft.values = [...initial];
   const root = document.createElement("div");
   root.className = `space-board sb-${kind}`;
   host.append(root);
-  if (kind === "water") mountWater(root, plan, draft.values, onChange);
-  else mountBarn(root, plan, draft.values, onChange);
+  if (kind === "water") mountWater(root, space, draft.values, onChange);
+  else mountBarn(root, space, draft.values, onChange);
 }
