@@ -36,7 +36,7 @@ const clamp = T.MathUtils.clamp;
 export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unknown)=>void) {
   const gl = renderer!, canvas = gl.domElement;
   const scene = new T.Scene(), camera = new T.OrthographicCamera(-1,1,1,-1,.1,145);
-  const small = model.compact, map = model.map;
+  const small = model.compact, map = !!model.mapScale;
   const sun = new T.DirectionalLight(0xfff3da,2.1);
   const reach = map ? 20 : max(5.4,model.width*.85,model.depth*.85);
   sun.position.set(-5,8,4).multiplyScalar(reach*.21);
@@ -91,10 +91,11 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
     const sx = abs(sin(a)), cx = abs(cos(a));
     const top = map ? clamp(h*.093,46,96) : 0;
     const bottom = map ? clamp(h*.087,46,80) : small ? 0 : min(h*.16,42);
-    const width = map ? model.width : cx*model.width + sx*model.depth;
-    const depth = map ? model.depth : cx*model.depth + sx*model.width;
+    const width = cx*model.width + sx*model.depth;
+    const depth = cx*model.depth + sx*model.width;
     const height = depth*sin(e) + model.height*cos(e);
-    scale = min(w/width,max(h*.47,h-top-bottom)/height)*magnify;
+    const room = max(h*.47,h-top-bottom);
+    scale = (model.mapScale?.(a,e,w,room) ?? min(w/width,room/height))*magnify;
     const offX = w/2+dx, offY = (h+top-bottom)/2+dy;
     camera.left = -offX/scale; camera.right = (w-offX)/scale;
     camera.top = offY/scale; camera.bottom = (offY-h)/scale;
