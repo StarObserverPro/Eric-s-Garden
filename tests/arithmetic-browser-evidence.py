@@ -347,6 +347,12 @@ def farm_map(page, click):
     for zone in ["water", "barn", "fence", "nursery", "flowers", "road", "share"]:
         click(f'[data-place="{zone}"]')
         page.locator("#workshop").wait_for()
+        if zone == "nursery" and page.viewport_size["width"] == 390:
+            page.set_viewport_size({"width": 320, "height": 568})
+            assert page.locator("#geoCheck").evaluate(
+                "b => b.getBoundingClientRect().bottom <= innerHeight"
+            ), "check button below the fold on a small phone"
+            page.set_viewport_size({"width": 390, "height": 844})
         if zone == "water":
             for attempt in range(2):
                 if attempt:

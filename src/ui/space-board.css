@@ -24,7 +24,7 @@
 }
 .sb-water {
   grid-template-columns: minmax(0, 1fr) 27%;
-  grid-template-rows: 100%;
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 .sb-dial { filter: drop-shadow(0 3px 2px #68633a23) }
 .sb-controls, .sb-editor, .sb-goals, .sb-target {
@@ -115,9 +115,8 @@
   .sb-goals { gap: 10px }
 }
 @container space (aspect-ratio < 4 / 5) {
-  .sb-dial { grid-column: 1 / -1; grid-row: 1; padding-bottom: 80px }
-  .sb-controls { grid-column: 1 / -1; grid-row: 1; align-self: end; flex-flow: row wrap; align-content: center; gap: 6px }
+  .sb-dial { grid-column: 1 / -1; grid-row: 1 }
+  .sb-controls { grid-column: 1 / -1; grid-row: 2; align-self: end; flex-flow: row wrap; align-content: center; gap: 6px }
   .sb-controls output { width: 100% }
   .sb-controls button { flex: 1 0 18%; height: 38px }
-  .sb-dial { max-height: 100% }
 }

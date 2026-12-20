@@ -167,5 +167,5 @@ export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void,
     panel.scrollTop=0;
   }
   panel.onkeydown=e=>{ if(e.key==="Escape" && !document.querySelector("dialog[open]")) back(); };
-  return {open(id:Zone) { zone=id; panel.hidden=false; render(); byId("geoBack").focus({preventScroll:true}); }};
+  return {open(id:Zone) { zone=id; panel.hidden=false; render(); persist(); byId("geoBack").focus({preventScroll:true}); }};
 }
