@@ -147,7 +147,15 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
   function schedule() {
     if (!frame && !signal.aborted && !document.hidden) frame=requestAnimationFrame(tick);
   }
-  function move() { changed = dirty = true; schedule(); }
+  function move() {
+    changed = dirty = true;
+    schedule();
+  }
+  // A second input can arrive before the next animation frame. A turn or
+  // preset must commit its projection before another hit is resolved.
+  function commitCamera() {
+    if (w && h && changed) frameCamera();
+  }
   function update() {
     try {
       model.update?.();
@@ -157,9 +165,9 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
       schedule();
     } catch(error) { fail(error); }
   }
-  function resetPan() { dx = dy = 0; magnify = 1; move(); }
+  function resetPan() { dx = dy = 0; magnify = 1; move(); commitCamera(); }
   function reset() { yaw = model.yaw ?? 0; pitch = model.elevation ?? 52; resetPan(); }
-  function turn(angle:number) { yaw += angle; move(); }
+  function turn(angle:number) { yaw += angle; move(); commitCamera(); }
   function contain() {
     const k = map ? .37 : .14;
     dx = clamp(dx,-w*(magnify-1+k)*.66,w*(magnify-1+k)*.66);
@@ -182,6 +190,8 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
   function tap(x:number,y:number) {
     if (!model.tap || !w || !h || host.closest("[data-locked]")) return;
     const rect = host.getBoundingClientRect();
+    commitCamera();
+    model.group.updateMatrixWorld();
     ray.setFromCamera(new T.Vector2((x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height),camera);
     const hits = ray.intersectObject(model.group,true).filter(hit => {
       for (let obj:T.Object3D|null = hit.object; obj; obj = obj.parent) if (!obj.visible) return false;
