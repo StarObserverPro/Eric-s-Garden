@@ -35,6 +35,12 @@ const degree = PI/180;
 const clamp = T.MathUtils.clamp;
 export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unknown)=>void) {
   const gl = renderer!, canvas = gl.domElement;
+  const gpu = gl.getContext() as WebGL2RenderingContext;
+  let pending:WebGLSync|null = null;
+  function clearFence() {
+    if (pending) gpu.deleteSync(pending);
+    pending = null;
+  }
   const scene = new T.Scene(), camera = new T.OrthographicCamera(-1,1,1,-1,.1,145);
   const small = model.compact, map = !!model.mapScale;
   const sun = new T.DirectionalLight(0xfff3da,2.1);
@@ -119,12 +125,14 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
         changed = true;
       }
       if (changed) frameCamera();
-      model.tick?.(time);
+      model.tick?.(time,reduced.matches);
       if (time >= settleAt) {
         gl.shadowMap.needsUpdate = true;
         settleAt = Infinity;
       }
+      clearFence();
       gl.render(scene,camera);
+      if (!reduced.matches && model.tick) pending = gpu.fenceSync(gpu.SYNC_GPU_COMMANDS_COMPLETE,0);
       dirty = false;
       if (model.tick && !reduced.matches && (model.idle!==false || settleAt<Infinity) || travel) schedule();
     } catch(error) { fail(error); }
@@ -140,7 +148,9 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
       if (p === 1) travel = undefined;
       changed = dirty = true;
     }
-    if (!dirty && ms-last<40) return schedule();
+    // Don't queue idle frames behind a busy GPU. Camera, resize and
+    // puzzle input can still draw immediately, including during a pinch.
+    if (!dirty && (ms-last<40 || pending && gpu.clientWaitSync(pending,0,0)===gpu.TIMEOUT_EXPIRED)) return schedule();
     if (!reduced.matches) time += min(.08,(ms-last)/1000);
     last = ms;
     draw();
@@ -183,6 +193,7 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
     contain(); move();
   }
   function focus(x:number,z:number) {
+    model.point?.(new T.Vector3(x,0,z));
     if (reduced.matches) return;
     const p = project(x,.65,z);
     travel = {x:w/2-p.x+dx,y:h/2-p.y+dy,zoom:magnify,start:performance.now(),fromX:dx,fromY:dy};
@@ -200,6 +211,27 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
     });
     model.tap(hits,ray.ray.intersectPlane(floor,new T.Vector3()));
   }
+  // A hovering pointer only needs a plane intersection. Reserve the full
+  // triangle pass (including animated parts) for an actual selection.
+  const at = new T.Vector3(), cursor = new T.Vector2();
+  const landmarkPlane = new T.Plane(new T.Vector3(0,1,0),-.52);
+  function pointAt(e:PointerEvent) {
+    if (!model.point || !w || !h || travel) return;
+    const plate = (e.target as Element).closest<HTMLElement>("[data-place]");
+    if (plate) return model.point(null,plate.dataset.place);
+    const rect = host.getBoundingClientRect();
+    cursor.set((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height);
+    ray.setFromCamera(cursor,camera);
+    model.point(ray.ray.intersectPlane(landmarkPlane,at));
+  }
+  function clearPoint() { if (!travel) model.point?.(null); }
+  if (model.point) {
+    host.addEventListener("focusin",e=>{
+      if ((e.target as Element).matches(":focus-visible")) model.point?.(null,(e.target as HTMLElement).dataset.place);
+    },{signal});
+    host.addEventListener("focusout",clearPoint,{signal});
+    host.addEventListener("pointerleave",clearPoint,{signal});
+  }
   const touches = new Map<number,T.Vector2>();
   let moved = false, pinched = false, held = false, pan = false;
   function pinch() {
@@ -213,10 +245,12 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
     if (pad.contains(target)) return;
     touches.set(e.pointerId,new T.Vector2(e.clientX,e.clientY));
     if (touches.size===1) {
+      pointAt(e);
       held = !!target.closest("button") && e.button===0;
       pinched = moved = false;
       pan = map ? !(e.button===2 || e.shiftKey) : e.button===2 || e.shiftKey;
     } else {
+      clearPoint();
       pinched = moved = true;
       host.dispatchEvent(new Event("multitouch"));
     }
@@ -225,7 +259,8 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
   },{signal});
   host.addEventListener("pointermove",e=>{
     const prev = touches.get(e.pointerId);
-    if (!prev || travel) return;
+    if (!prev) return pointAt(e);
+    if (travel) return;
     const ux = e.clientX-prev.x, uy = e.clientY-prev.y;
     if (touches.size===2) {
       const a = pinch(); prev.set(e.clientX,e.clientY); const b = pinch();
@@ -234,6 +269,7 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
       return;
     }
     if (pinched || held && !map || !moved && Math.hypot(ux,uy)<6) return;
+    if (!moved) clearPoint();
     moved = true;
     prev.set(e.clientX,e.clientY);
     if (pan) { dx+=ux; dy+=uy; contain(); }
@@ -245,6 +281,7 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
   },{signal});
   function up(e:PointerEvent) {
     if (!touches.delete(e.pointerId)) return;
+    if (e.type!=="pointerup" || e.pointerType==="touch") clearPoint();
     if (e.type==="pointerup" && !moved && !held && !travel) tap(e.clientX,e.clientY);
   }
   for (const name of ["pointerup","pointercancel","lostpointercapture"] as const) host.addEventListener(name,up,{signal});
@@ -262,6 +299,8 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
   window.addEventListener("pageshow",move,{signal});
   reduced.addEventListener("change",move,{signal});
   function dispose() {
+    model.point?.(null);
+    clearFence();
     ac.abort();
     cancelAnimationFrame(frame);
     ro.disconnect(); pad.remove(); canvas.remove();

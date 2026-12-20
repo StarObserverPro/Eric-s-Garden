@@ -545,3 +545,45 @@ body:has(#practiceDialog[open] > .is-task) :is(header, .order, .play-controls, #
   #practiceDialog .market-serve { min-height:44px; margin-bottom:7px; }
   .market-instructions { font-size:13px; }
 }
+
+#practiceDialog .market-swap {display:none;}
+@media (max-height:410px), (max-width:540px) and (max-height:735px) {
+  #practiceDialog .open-hint:has(.market-stage[data-engine="three"]) .practice-progress {
+    grid-template-columns:auto minmax(0,1fr) auto;
+    gap:4px;
+  }
+  #practiceDialog .open-hint:has(.market-stage[data-engine="three"]) .practice-progress b,
+  #practiceDialog .open-hint:not(.show-stall) .market-stage[data-engine="three"],
+  #practiceDialog .open-hint.show-stall .market-stage[data-engine="three"] ~ .practice-picture {
+    display:none;
+  }
+  #practiceDialog .open-hint:has(.market-stage[data-engine="three"]) .market-swap {
+    display:inline-flex;min-height:36px;white-space:nowrap;font-size:14px;padding:3px 8px;
+    --face:#dcf8ed;--edge:#8bcfb3;--key-text:#17574a;
+  }
+  #practiceDialog .open-hint .market-stage[data-engine="three"] ~ .practice-picture {
+    flex:1 1 auto;align-content:center;
+  }
+  #practiceDialog .open-hint .market-stage[data-engine="three"] ~ .practice-picture
+    > .count-tray:not(:has(:nth-child(5))) > svg {
+    width:min(11.5cqi,40px);height:min(12.5cqi,44px);
+  }
+  #practiceDialog .practice-board:has(.market-stage[data-engine="three"]) {gap:4px;}
+  #practiceDialog .practice-board:has(.market-stage[data-engine="three"]) .practice-task {
+    text-wrap:pretty;line-height:1.2;
+  }
+  #practiceDialog .market-stage[data-engine="three"] ~ .practice-equation {font-size:min(26px,86cqi / var(--slots));}
+  #practiceDialog .practice-work:has(.market-serve) .practice-feedback {margin-block:8px 5px;}
+  #practiceDialog .market-serve {margin-bottom:8px;}
+}
+@media (min-width:520px) and (max-height:365px) {
+  #practiceDialog[data-mode="market"] .practice-keypad {gap:5px;}
+  #practiceDialog[data-mode="market"] .practice-work:has(.market-serve) .practice-choices {
+    grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;
+  }
+  #practiceDialog[data-mode="market"] .practice-work:has(.market-serve) .practice-choice {
+    min-height:44px;font-size:clamp(22px,4vw,29px);padding-inline:1px;
+  }
+  #practiceDialog[data-mode="market"] .practice-feedback {margin-block:8px 5px;line-height:1.2;}
+  #practiceDialog[data-mode="market"] .practice-keypad button {min-width:0;}
+}

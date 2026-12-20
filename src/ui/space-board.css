@@ -155,3 +155,38 @@
     grid-template-rows:minmax(0,1fr) min(31%,135px);
   }
 }
+
+/* Leave the room above the dock for the boxes. A single stack fits in
+   one short row with its label; larger plans keep their original axes. */
+@container depot (aspect-ratio < 4 / 5) {
+  .sb-barn:has(.sb-pad button:only-child):not(:has(.sb-goals)) {
+    grid-template-rows:minmax(0,1fr) min(24%,90px);
+  }
+  .sb-barn .sb-editor:has(button:only-child) {
+    flex-direction:row;
+    gap:min(4cqw,18px);
+  }
+  .sb-barn .sb-editor:has(button:only-child) :is(span,small) {display:block;}
+  .sb-barn .sb-editor:has(button:only-child) .sb-pad { --unit:min(54px,calc(24cqh - 26px)) }
+}
+@container depot (aspect-ratio >= 4 / 5) {
+  .sb-barn:has(.sb-pad button:only-child):not(:has(.sb-goals)) {
+    grid-template-columns:minmax(0,1fr) clamp(90px,26%,164px);
+  }
+}
+@container space (width < 365px) {
+  .sb-editor small {display:none;}
+}
+@container space (width < 380px) and (aspect-ratio >= 4 / 5) {
+  .sb-goals {gap:5px;}
+  .sb-target {flex:1; gap:4px; justify-content:center;}
+  .sb-target svg {width:min(21cqw,25cqh);}
+  .sb-controls {padding-inline:4px 0;}
+}
+@container space (height < 230px) {
+  .sb-editor span {display:none;}
+  .sb-pad { --unit:min(48px,calc((43cqw - 26px) / var(--sx)),calc((70cqh - 29px) / var(--sy))) }
+  .sb-controls button {font-size:15px;}
+}
+.sb-target:has(svg[aria-label^="目标正面"]) {color:#165f92;}
+.sb-target:has(svg[aria-label^="目标右侧"]) {color:#944816;}

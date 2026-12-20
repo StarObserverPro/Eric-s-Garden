@@ -123,3 +123,18 @@ body > header h1 { position: absolute; left: 50%; transform: translateX(-50%) ro
 /* Only condense tags that would meet at the current camera angle. */
 .atlas-window[data-engine=three] .atlas-pin.short-name small { display:none; }
 .atlas-window[data-engine=three] .atlas-pin.short-name>span { padding-inline:.46em; }
+/* The projected anchor is also the hit area. The global hover lift would
+   otherwise move the sign under a stationary cursor. */
+#atlas .atlas-pin {translate:none; scale:1;}
+.atlas-pin:is(.curious,:focus-visible)>span {
+  color:#58330c; background:linear-gradient(#fff8c9,#ffd567);
+  box-shadow:0 .18em #bb6630,0 0 0 .25em #ffdd699c,0 .44em .65em #32481963;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .atlas-pin>span { transition:box-shadow .18s; }
+}
+
+@media (max-height:460px) and (orientation:landscape) {
+  .atlas-window[data-engine=three] .atlas-pin>span {padding:.22em .38em;}
+  .atlas-window[data-engine=three] .atlas-pin>i:not(:empty) {font-size:11px;top:-.65em;right:-.37em;}
+}

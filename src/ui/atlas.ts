@@ -86,7 +86,10 @@ export function mountAtlas(enter: (place: Place) => void) {
     w = root.clientWidth; h = root.clientHeight;
     const tall = w < h * 1.02;
     // Reflow rows as destinations are added. A row never needs horizontal scrolling.
-    const columns = tall ? 3 : 4;
+    // Two rows on wide phones leave room between a sign and the toy
+    // in the next row. Use the same layout for WebGL and the backup map.
+    const wide = w >= 540 && w >= h*1.56 && h <= 560;
+    const columns = tall ? 3 : wide ? 5 : 4;
     const rows = Math.ceil(places.length / columns);
     const counts = Array.from({length: rows}, () => columns);
     for (let spare = rows * columns - places.length; spare > 0; spare--) {
@@ -101,8 +104,8 @@ export function mountAtlas(enter: (place: Place) => void) {
     const offset = (w - area)/2;
     points = [];
     sites = [];
-    const spread = tall ? 5.72 : Math.min(7.25, Math.max(5.7,w/h*4.15));
-    const stride = tall ? Math.max(6,Math.min(8.8,h/w*4)) : 6.35;
+    const spread = tall ? 5.72 : wide ? Math.min(6.9,Math.max(5.8,w/h*2.88)) : Math.min(7.25, Math.max(5.7,w/h*4.15));
+    const stride = tall ? Math.max(6,Math.min(8.8,h/w*4)) : wide ? Math.max(6.6,Math.min(8.4,h/w*15.5)) : 6.35;
     for (let r=0; r<counts.length; r++) {
       const n = counts[r]!;
       const gap = area / (n + (columns-n)*.42);

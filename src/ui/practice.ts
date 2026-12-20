@@ -308,7 +308,9 @@ export function mountPractice(
     return row;
   }
 
+  let showStallFor:Question|undefined;
   function help() {
+    showStallFor=undefined;
     const p = current()!;
     round.attempt.hint = true;
     if (!p.first && p.op === "÷" && round.attempt.turns < answer(p)) round.attempt.turns++;
@@ -413,7 +415,22 @@ export function mountPractice(
       booth ??= el("div", "market-stage");
       booth.setAttribute("aria-label","集市摊位，点菜筐加一个，点秤取回一个，拖动旋转");
       board.append(booth);
-      if (hint && !solved) board.classList.add("open-hint");
+      if (hint && !solved) {
+        board.classList.add("open-hint");
+        // On a short screen the diagram and the stall share their space.
+        // The same WebGL scene and basket order survive the switch.
+        const toggle = button("", "market-swap", () => {
+          showStallFor = showStallFor===p ? undefined : p;
+          chooseView();
+        });
+        function chooseView() {
+          const show = showStallFor===p;
+          board.classList.toggle("show-stall",show);
+          toggle.textContent = show ? "看图" : "看摊位";
+        }
+        chooseView();
+        board.querySelector(".practice-progress b")!.after(toggle);
+      }
     }
     if ((leaveMarket ? round.guided : getGarden().level === 0) || hint || solved) {
       board.append(picture(p, hint, solved, turns), equation([...expression(p), "=", result], "practice-equation"));

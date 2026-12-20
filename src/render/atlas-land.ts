@@ -325,30 +325,44 @@ export function makeAtlasLand(points: readonly Site[], unit: number): THREE.Grou
         [.072 + rnd() * .116, .013, .036], 0xb7f9ec, [0, .42 * rnd(), 0], 7);
     }
   }
-  // Small landmarks for close inspection. Put the duck family in the
-  // first stretch with open water, facing along its local current.
-  if (bridges.length > 1) {
-    const gap = bridges[1]!.z - bridges[0]!.z;
-    const z0 = bridges[0]!.z + .38 * gap;
-    for (let j = 0; j < 3 && gap > 4.5; j++) {
-      const z = z0 + .54 * j, s = j === 0 ? 1 : .63;
-      const x = river(z) + .116 * sin(j * 4);
-      const yaw = Math.atan2(river(z + .13) - river(z - .13), .26);
-      const at = (side: number, height: number, along: number): Point => [
-        x + s * (side * cos(yaw) + along * sin(yaw)), waterline + height * s,
-        z + s * (along * cos(yaw) - side * sin(yaw)),
-      ];
-      const down = j ? 0xffd635 : 0xfff3d1;
-      props.ball(at(0, .054, 0), [.163 * s, .14 * s, .227 * s], down, [0, yaw, 0], 10);
-      props.ball(at(0, .202, -.124), [.135 * s, .139 * s, .13 * s], down, still, 10);
-      props.ball(at(0, .177, -.263), [.081 * s, .038 * s, .075 * s], 0xff8a21, [0, yaw, 0], 8);
-      for (const side of [-1, 1]) {
-        props.ball(at(.091 * side, .239, -.209), [.024 * s, .025 * s, .023 * s], 0x482c2a, still, 6);
-        stream.ball(at(.182 * side, .012, .133), [.024 * s, .016 * s, .155 * s], 0xb7fbff, [0, yaw + .33 * side, 0], 6);
+  const clay = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.86 });
+  // An arc-length path makes the ducklings follow the same wake even
+  // through the hairpin turns. Leave space for both bridge approaches.
+  if (bridges.length>1 && bridges[1]!.z - bridges[0]!.z > 4.5) {
+    const start = bridges[0]!.z, gap = bridges[1]!.z - start;
+    const orbit = new THREE.CatmullRomCurve3(Array.from({length:56},(_,i)=>{
+      const a = TAU*i/56;
+      const z = start + gap/2 + (gap/2-1.18)*cos(a);
+      const x = river(z)+min(.41,width(z)-.238)*sin(a);
+      return new THREE.Vector3(x,waterline,z);
+    }),true);
+    const distance = orbit.getLength(), pos = new THREE.Vector3(), dir = new THREE.Vector3();
+    const flotilla = [1,.68,.59].map((size,i)=>{
+      const body = new ClayBatch(), down = i ? 0xffd635 : 0xfff3d1;
+      body.ball([0,.054,0],[.163,.14,.227],down,still,10);
+      body.ball([0,.202,-.124],[.135,.139,.13],down,still,10);
+      body.ball([0,.177,-.263],[.081,.038,.075],0xff8a21,still,8);
+      body.ball([0,.122,.18],[.071,.053,.124],down,[-.47,0,0],8);
+      for (const s of [-1,1]) {
+        body.ball([.091*s,.239,-.209],[.024,.025,.023],0x482c2a,still,6);
+        body.ball([.182*s,.014,.133],[.024,.016,.155],0xb7fbff,[0,.33*s,0],6);
       }
-    }
+      const duck = body.mesh(land,clay,"Brook duck "+i,false);
+      duck.scale.setScalar(size);
+      return duck;
+    });
+    land.userData.tick = (t:number) => {
+      flotilla.forEach((duck,i)=>{
+        const u = (.35+(t*.42+.054*sin(t*2.3-i)-i*.62)/distance)%1;
+        orbit.getPointAt(u,pos);
+        orbit.getTangentAt(u,dir);
+        duck.position.copy(pos);
+        duck.position.y += .008*sin(4.2*t-i);
+        duck.rotation.set(0,Math.atan2(-dir.x,-dir.z),.048*sin(t*5-2*i),"YXZ");
+      });
+    };
+    land.userData.tick(0);
   }
-  const clay = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86 });
   grass.mesh(land, clay, "Sculpted meadow and sand tracks", false);
   forest.mesh(land, clay, "Hillside orchard", false);
   props.mesh(land, clay, "Wooden bridges, hedges and wildflowers");

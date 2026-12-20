@@ -2,6 +2,7 @@ import type { DioramaModel } from "./diorama";
 import * as THREE from "three";
 import { ClayBatch, TAU, type Point } from "./clay-batch";
 import { makeToy, setToyBlink } from "./toys";
+import { ditchFrog, dockChick } from "./yard-friends";
 import { turn, wet, type SpaceJob } from "../game/space-jobs";
 
 type WaterPlan = Extract<SpaceJob, {kind: "water"}>["plan"];
@@ -43,7 +44,7 @@ function shippingCrate() {
   return b;
 }
 
-function depot(b:ClayBatch, {cols,rows}:BarnPlan) {
+function depot(b:ClayBatch, lenses:ClayBatch, {cols,rows}:BarnPlan) {
   const w=cols+.31, d=rows+.31;
   // The top of each tile is flush with the bottoms of the crates.
   b.pad([0,-.19,0],[w,.29,d],.15,0xa16233,[0,0,0],true);
@@ -69,13 +70,21 @@ function depot(b:ClayBatch, {cols,rows}:BarnPlan) {
     b.pad([x,.12,back+.034],[w/count-.012,.377,.121],.031,i%2 ? 0xc14433 : 0xd9573e);
   }
   b.pad([0,.327,back],[w+.055,.08,.184],.037,0xffdc9a);
+  // A capped plank fixed to the right post leaves a perch behind the
+  // crates. Both safety lights share a single animated glass finish.
+  const perch={x:cols/2-.035,z:back-.071};
+  b.pad([perch.x,.382,perch.z],[.409,.08,.286],.038,0xd09758);
+  for (const s of [-1,1])
+    b.ball([perch.x+.167*s,.421,perch.z+.065],[.016,.009,.016],0x47585e);
   for (const s of [-1,1]) {
     const x=s*(w/2-.078);
     b.pad([x,.116,back],[.188,.588,.235],.047,0x733f2c);
-    b.turn([x,.39,back],0x315d69,[[0,0,.6],[0,.12,.7],[.086,.11,1],[.09,0,1]],10);
-    b.ball([x,.51,back],[.09,.114,.09],0xffcb42,[0,0,0],12);
-    b.ball([x-.03,.546,back+.07],[.024,.035,.02],0xfff6d2);
+    const light=s<0 ? x : perch.x-.389;
+    b.turn([light,.355,back],0x315d69,[[0,0,.6],[0,.12,.7],[.086,.11,1],[.09,0,1]],12);
+    lenses.ball([light,.492,back],[.09,.114,.09],0xffbf2d,[0,0,0],12);
+    lenses.ball([light-.03,.528,back+.07],[.024,.035,.02],0xfff6d2);
   }
+  return perch;
 }
 
 function pallet(i:number) {
@@ -197,8 +206,9 @@ function sprinklerHead(b:ClayBatch) {
 }
 
 // All edges, droplets and the translucent sheet use the same ballistic arc.
-function trajectory(t: number, a: number) {
-  return new THREE.Vector3(...polar(a,.61+1.43*t,.486+.835*t-1.116*t*t));
+function trajectory(t: number, a: number, point = new THREE.Vector3()) {
+  const r=.61+1.43*t;
+  return point.set(r*sin(a),.486+.835*t-1.116*t*t,-r*cos(a));
 }
 
 function sheet() {
@@ -224,7 +234,7 @@ function waterModel(plan: WaterPlan, values:number[], choose:Select):DioramaMode
   const clay = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.61});
   const gloss = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.12});
   const surface = new ClayBatch();
-  irrigationDitch(group,clay);
+  const frog=irrigationDitch(group,clay);
   dial(surface,plan);
   surface.mesh(group,clay,"bearing garden");
   const top = new ClayBatch();
@@ -276,8 +286,12 @@ function waterModel(plan: WaterPlan, values:number[], choose:Select):DioramaMode
     group.add(ring);
     return {n,ring};
   });
+  let clock=0, moved=-Infinity, bearing=values[0]!, width=values[1]!;
   function update() {
     const a = values[0]!, w = values[1]!;
+    if (a!==bearing || w!==width) moved=clock;
+    bearing=a;
+    width=w;
     head.rotation.y=-a*eighth;
     farEdge.rotation.y=-w*eighth;
     farEdge.visible=w>0;
@@ -285,19 +299,29 @@ function waterModel(plan: WaterPlan, values:number[], choose:Select):DioramaMode
     indicators.forEach(({n,ring})=>ring.visible=wet(n,a,w));
     flecks.forEach((drop,i)=>drop.visible=i<5+w*4);
   }
-  function tick(seconds:number) {
-    const w=values[1]!;
+  function tick(seconds:number, still=false) {
+    clock=seconds;
+    if (still) moved=-Infinity;
+    const t0=still ? 0 : seconds, elapsed=seconds-moved;
+    frog(t0,elapsed,(bearing+.5*width)*eighth,width);
+    // A pressure pulse runs along the new bearing without sweeping the
+    // nozzle through any intermediate answers.
+    blueWater.emissiveIntensity=.38+(elapsed<.51 ? .45*sin(PI*elapsed/.51)**2 : 0);
     flecks.forEach((drop,i)=>{
       if(!drop.visible) return;
-      const t=(seconds*1.08+.227*i)%1;
+      const t=(t0*1.08+.227*i)%1;
       const a=i<5?0:eighth*((i-4)/4);
-      drop.position.copy(trajectory(t,a));
+      trajectory(t,a,drop.position);
       drop.position.y+=.054+.025*cos(i*2);
-      drop.scale.setScalar(.74+sin(t*PI)*.51);
+      const wave=Math.max(0,1-4*Math.abs(t-2.1*elapsed));
+      drop.scale.setScalar(.74+sin(t*PI)*.51+.76*wave*wave);
     });
     crops.forEach((toy,i)=>{
-      toy.rotation.z=sin(plan.vegetables[i]!)*.13+.042*sin(seconds*2+i);
-      setToyBlink(toy,(seconds+i*1.7+.9)%5<.13);
+      const n=plan.vegetables[i]!;
+      const nod=elapsed<.53 && wet(n,bearing,width) ? sin(PI*elapsed/.53)**2 : 0;
+      toy.rotation.x=-.59+.19*nod;
+      toy.rotation.z=sin(n)*.13+(still ? 0 : .042*sin(seconds*2+i));
+      setToyBlink(toy,!still && (seconds+i*1.7+.9)%5<.13);
     });
   }
   update();
@@ -319,10 +343,13 @@ function barnModel(plan:BarnPlan, values:number[], choose:Select):DioramaModel {
   const {cols,rows}=plan;
   const group=new THREE.Group();
   const wood=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.57});
-  const base=new ClayBatch();
-  const project=warehouseYard(group,wood,plan);
-  depot(base,plan);
+  const base=new ClayBatch(), lenses=new ClayBatch();
+  const yard=warehouseYard(group,wood,plan);
+  const perch=depot(base,lenses,plan);
   base.mesh(group,wood,"loading bay");
+  const glass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.23,emissive:0xffb515});
+  lenses.mesh(group,glass,"dock beacons",false);
+  const chick=dockChick(group,wood,perch.x,perch.z);
   const template=shippingCrate();
   const crate=template.mesh(group,wood,"reinforced wooden crate");
   const cargo=values.map((_,i)=>{
@@ -335,16 +362,47 @@ function barnModel(plan:BarnPlan, values:number[], choose:Select):DioramaModel {
       box.userData.cell=i;
       box.position.set(x,.94*level,z);
       if(box!==crate) group.add(box);
+      box.visible=level<values[i]!;
       return box;
     });
   });
-  function update(){
-    cargo.forEach((column,i)=>column.forEach((box,j)=>box.visible=j<values[i]!));
+  let clock=0, moved=-Infinity, last=0;
+  const heights=values.slice(), started=values.map(()=>-Infinity);
+  function update() {
+    cargo.forEach((column,i)=>{
+      const h=values[i]!;
+      if (h===heights[i]) return;
+      last=i;
+      started[i]=h>heights[i]! ? clock : -Infinity;
+      moved=clock;
+      heights[i]=h;
+      // Rapid taps finish the previous landing before adding a new box.
+      column.forEach((box,j)=>{
+        box.visible=j<h;
+        box.position.y=.94*j;
+      });
+    });
   }
-  update();
+  function tick(seconds:number, still=false) {
+    clock=seconds;
+    if(still) { moved=-Infinity; started.fill(-Infinity); }
+    for(let i=0;i<cargo.length;i++){
+      const j=heights[i]!-1;
+      if(j<0) continue;
+      const t=seconds-started[i]!;
+      const drop=t<.19 ? .155*(1-(t/.19)**2) : t<.31 ? .024*sin(PI*(t-.19)/.12) : 0;
+      cargo[i]![j]!.position.y=.94*j+drop;
+    }
+    const since=seconds-moved;
+    const flash=since>.1 && since<.52 ? sin(PI*(since-.1)/.42)**2 : 0;
+    glass.emissiveIntensity=.085+1.4*flash;
+    chick.tick(still ? 0 : seconds,since,heights[last]!,cols-1-last%cols);
+  }
+  tick(0);
   return {
-    group,project,width:cols+.56,depth:rows+.65,height:3.24,centerY:1.13,yaw:32,elevation:31,
-    update,
+    group,width:cols+.56,depth:rows+.65,height:3.24,centerY:1.13,yaw:32,elevation:31,
+    update,tick,
+    project(project) { chick.perch.visible=yard(project); },
     tap(hits){
       const hit=hits.find(h=>h.object.visible && h.object.userData.cell!==undefined);
       if(hit) choose(hit.object.userData.cell);
@@ -425,6 +483,8 @@ function irrigationDitch(group:THREE.Group, material:THREE.Material) {
     }
   }
   plants.mesh(group,material,"cattails and footbridge");
+  const x=2.68;
+  return ditchFrog(group,material,x,stream(x),Math.atan(.208*x-.248*cos(1.57*x+.1)));
 }
 
 // A loading dock seen through an open-sided timber shed. The four bents
@@ -491,5 +551,6 @@ function warehouseYard(group:THREE.Group, material:THREE.Material, {cols,rows}:B
     const front=project(0,0,1).y-project(0,0,0).y;
     bents[0]!.visible=front>1;
     bents[1]!.visible=front< -1;
+    return bents[0]!.visible;
   };
 }

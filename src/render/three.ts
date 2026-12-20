@@ -7,6 +7,7 @@ import type { GardenView, Viewport } from "./view";
 import { paintHorizon } from "./landscape";
 import { makeToy, setToyBlink } from "./toys";
 import { makeClay } from "./clay";
+import { makeGardenLife } from "./garden-life";
 
 function makeTarget(crop: CropId) {
   const root = new T.Group();
@@ -166,6 +167,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
   scene.add(sun, fill);
   let district: SceneId | undefined;
   let clay: ReturnType<typeof makeClay> | undefined;
+  let life: ReturnType<typeof makeGardenLife>;
   let backdrop: T.CanvasTexture | undefined;
   function fitSky() {
     if (!backdrop) return;
@@ -188,6 +190,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
     sun.color.setHex(next === "fireworks" ? 0xffdfc5 : warm ? 0xffdcc2 : region === "valley" ? 0xfff8eb : 0xfff3da);
     fill.color.setHex(next === "fireworks" ? 0xd6d8ff : region === "lake" ? 0xe3faff : warm ? 0xffeaff : 0xfffaff);
     clay = makeClay(next);
+    life = makeGardenLife(clay.group,next);
     scene.add(clay.group);
     district = next;
   }
@@ -274,6 +277,7 @@ export function makeThree(canvas: HTMLCanvasElement): GardenView {
       fill.intensity = cloudy ? 1.89 : 1.56;
       scene.backgroundIntensity = cloudy ? 0.87 : 1;
       clay!.update(reduce.matches ? 0 : t);
+      life(t,angle,reduce.matches,plots);
       shower.visible = weather === "sunshower";
       if (shower.visible) {
         for (let n = 0; n < drops.count; n += 2) {

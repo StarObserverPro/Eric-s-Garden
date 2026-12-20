@@ -150,3 +150,60 @@
   border-radius:1.25em; overflow:hidden;
   background:radial-gradient(ellipse at 47% 42%,#ffefc4,#ffe7ad 58%,#f5d397);
 }
+
+/* Keep touch controls next to the board without reserving a blank
+   paragraph in every task. Stack the numeral entry where it needs room. */
+#geoNotice:empty { min-height:clamp(13px,2.2dvh,24px); padding:0; }
+.work-request,.work-bottom,.work-top,.work-route {min-width:0;}
+.work-page {min-width:0;}
+.work-bottom {align-self:end;}
+#geoNotice:not(:empty) {padding-block:.4em .48em;}
+@media (max-aspect-ratio:1.02) {
+  .work-bottom:not(:has(#geoNumber)) {
+    display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"tip tip" "aux go";
+    column-gap:clamp(8px,3vw,26px);
+  }
+  .work-bottom:not(:has(#geoNumber)) .work-aux {grid-area:aux;}
+  .work-bottom:not(:has(#geoNumber)) #geoNotice {grid-area:tip;}
+  .work-bottom:not(:has(#geoNumber)) .work-submit {grid-area:go;}
+  .work-bottom:not(:has(#geoNumber)) #geoNotice:empty {display:none;}
+  .work-bottom:not(:has(#geoNumber)) #geoNotice:not(:empty) {padding-top:0;min-height:0;}
+  #workshop .work-aux .cream {min-height:40px;padding-inline:clamp(7px,2.1vw,22px);}
+  .work-go { min-width:0; }
+  .work-top h2 {white-space:nowrap;}
+  .work-aux {gap:clamp(5px,1.8vw,16px);}
+  .work-page {row-gap:clamp(10px,1.5dvh,19px);}
+}
+@media (max-width:355px) {
+  .work-top h2 small {display:none;}
+  #workshop .work-aux .cream {gap:.18em;padding-inline:6px;font-size:13px;}
+  .work-bottom:not(:has(#geoNumber)) .work-go {font-size:16px; padding-inline:5px;}
+  .work-earned {font-size:14px;}
+}
+@media (min-aspect-ratio:1.02) and (max-height:560px) {
+  #workshop {
+    grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr) auto;
+    padding:max(6px,env(safe-area-inset-top)) max(2vw,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(2vw,env(safe-area-inset-left));
+  }
+  .work-page {grid-template-rows:minmax(min-content,1fr) auto; min-height:min-content;}
+  .work-route {width:auto;}
+  .work-top h2 small {display:none;}
+  .work-top {gap:1.5vw;}
+  .work-top .cream {min-height:34px;padding-block:3px;}
+  #geoNotice:not(:empty) {min-height:0;font-size:13px;line-height:1.25;padding:8px 0 4px;}
+  .work-aux {gap:6px;}
+  .work-request {overflow-wrap:anywhere;}
+  .work-action {line-height:1.28;}
+}
+@media (max-height:365px) and (orientation:landscape) {
+  #workshop {gap:8px 0;}
+  .work-page {padding:7px 9px;}
+  .work-top h2 {font-size:16px;}
+  #geoPrompt {line-height:1.2;margin:0 0 3px;}
+  .work-aux .cream {font-size:13px;}
+  #geoNotice:empty {min-height:10px;}
+  .work-submit {gap:6px;}
+  .work-go {padding:.35em .5em;}
+  .piece-controls {margin-top:5px;gap:5px;}
+  .geo-piece {font-size:11px;}
+}

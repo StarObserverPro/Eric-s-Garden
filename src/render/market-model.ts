@@ -104,6 +104,7 @@ export function makeMarketModel(read: () => MarketLoad, change: (delta:number) =
   wood.pad([0,.885,0],[7.33,.19,2.07],.13,0x9e542e);
   for(let k=0;k<4;k++) wood.pad([0,1,(k-1.5)*.547],[7.45,.17,.548],.065,
     k%2?0xffca70:0xf7b660,[0,0,0],true);
+  const lanterns:{hook:T.Group;charm:T.Mesh;sign:number}[]=[];
   for (const sign of [-1,1]) {
     const x = 3.37*sign;
     wood.pad([x,2.61,-.83],[.215,3.59,.25],.08,0xb56837);
@@ -111,13 +112,30 @@ export function makeMarketModel(read: () => MarketLoad, change: (delta:number) =
     wood.pad([x,4.282,-1.166],[.15,1.044,.15],.054,0xd18749,[-.915,0,0]);
     wood.ball([x,3.7,.098],[.07,.07,.027],butter);
     for (const y of [1.42,3.57]) wood.pad([x,y,-.83],[.27,.095,.31],.087,butter);
-    // Brass lanterns hung under the eaves.
-    const lx = 3.19*sign;
-    wood.turn([lx,2.42,-.14],0x825346,[[0,0,1],[0,.018,1],[1.25,.019,1],[1.25,0,1]],8);
-    wood.ball([lx,2.19,-.14],[.226,.31,.226],0xffcb4e,[0,0,0],16);
-    for (const y of [1.94,2.44]) wood.turn([lx,y,-.14],teal,
+    // Each kitten lantern swings from a fixed hook. Its tail bell hangs
+    // from a second joint, so the bell catches up just after the lantern.
+    const hook = new T.Group(), lamp = new ClayBatch(), bell = new ClayBatch();
+    hook.position.set(3.27*sign,3.63,-.14);
+    group.add(hook);
+    lamp.turn([0,-1.14,0],0x825346,[[0,0,1],[0,.022,1],[1.14,.022,1],[1.14,0,1]],8);
+    const fur = sign<0 ? 0xffc040 : 0xffac70;
+    lamp.ball([0,-1.34,0],[.274,.293,.265],fur,[0,0,0],16);
+    for (const s of [-1,1]) {
+      lamp.ball([.16*s,-1.137,.033],[.082,.148,.099],fur,[0,0,-s*.47],10);
+      lamp.ball([.16*s,-1.127,.091],[.051,.1,.05],0xed7956,[0,0,-s*.47],10);
+      lamp.ball([s*.101,-1.299,.231],[.027,.041,.029],0x4d3033);
+      lamp.ball([s*.146,-1.37,.213],[.048,.026,.022],0xff8060);
+      lamp.ball([s*.047,-1.397,.249],[.061,.054,.027],0xfff0cc);
+    }
+    lamp.ball([0,-1.36,.278],[.033,.023,.012],0x744037);
+    for (const y of [-1.59,-1.088]) lamp.turn([0,y,0],teal,
       [[-.08,0,.8],[-.05,.14,.7],[0,.17,.9],[.06,.135,1],[.07,0,1]],14);
-    wood.ball([lx-.067,2.25,.065],[.044,.088,.029],0xfff6c6);
+    lamp.mesh(hook,clay,"Kitten lantern",false);
+    bell.ball([0,-.08,0],[.082,.091,.082],0xffcb37);
+    bell.ball([0,-.189,0],[.036,.086,.036],coral);
+    const charm=bell.mesh(hook,enamel,"Tassel",false);
+    charm.position.y=-1.65;
+    lanterns.push({hook,charm,sign});
     // Pots at each corner, stems and petals planted into their soil.
     const px = 3.52*sign;
     wood.turn([px,.05,1.12],0xd96947,[[0,0,.5],[.01,.235,.74],[.45,.334,.88],
@@ -222,7 +240,8 @@ export function makeMarketModel(read: () => MarketLoad, change: (delta:number) =
   let last: Question | undefined, delivered = -1, picked = -1, previousCount = -1;
   let settled = false, dialMax = 10, finiteStock = false;
   let loose: CropId[] = [];
-  let trigger = -1, now = 0;
+  let trigger = -1, now = 0, lifted = 0, served = -10;
+  const landing = new T.Vector3();
   let hero: T.Group | undefined;
   function update() {
     const order = read(), q = order.question;
@@ -240,6 +259,7 @@ export function makeMarketModel(read: () => MarketLoad, change: (delta:number) =
           bill.add(stamp);
         }
       }
+      if (!reset && delivered<order.completed) served = now;
       delivered = order.completed;
     }
     if (reset) {
@@ -284,6 +304,7 @@ export function makeMarketModel(read: () => MarketLoad, change: (delta:number) =
       });
       settled = order.solved;
       stack.clear();
+      lifted = 0;
       previousCount = reset ? order.count : picked;
       picked = order.count;
       trigger = now;
@@ -303,22 +324,43 @@ export function makeMarketModel(read: () => MarketLoad, change: (delta:number) =
           goods(loose[i+tens*9]!,stack,p,spacing*.716,.08*(1-col));
         }
       }
+      if (!reset && picked===previousCount+1 && picked%10 && !order.solved) {
+        lifted = q.second && loose.at(-1)===q.second ? 1 : -1;
+        landing.copy(stack.children.at(-1)!.position);
+      }
     }
   }
   update();
   return {
     group, height:4.87, width:8.54, depth:4.05, centerY:2.17, elevation:15, yaw:-6, compact:true, update,
-    tick(t) {
+    tick(t,still=false) {
       now = t;
-      const progress = Math.max(0,t-trigger);
+      const age = Math.max(0,t-served);
+      const progress = still ? 2 : Math.max(0,t-trigger);
+      for (const {hook,charm,sign} of lanterns) {
+        const ring = Math.sin(age*10)*Math.exp(-age*3.8);
+        const sway = t*(1.69+.085*sign)+.92*sign;
+        hook.rotation.z=still ? 0 : .07*Math.sin(sway)+sign*(.082*ring+.064*Math.sin(progress*11)*Math.exp(-progress*5));
+        hook.rotation.y=still ? 0 : -.24*sign+.24*Math.sin(sway*.63);
+        charm.rotation.z=still ? 0 : .24*Math.sin(sway-.58)+.47*ring;
+      }
       hand.rotation.z = 2.1 - Math.min(1,picked/dialMax)*4.2;
       const response = Math.sin(progress*17)*Math.exp(-progress*7);
       dish.position.y = 1 - Math.min(picked,9)*.005 - response*.038;
       if (previousCount < picked) {
-        stack.position.y = Math.max(0,.27*(1-progress*4)) + .02*response;
+        stack.position.y = (lifted ? 0 : Math.max(0,.27*(1-progress*4))) + .02*response;
+        // Move the actual last item, keeping the dial and the stock count exact.
+        if (lifted) {
+          const p = Math.min(1,progress/.34), item = stack.children.at(-1)!;
+          item.position.copy(landing);
+          item.position.x += (2.016*lifted-landing.x)*(1-p);
+          item.position.y += (1-p)*(.14-landing.y)+1.88*p*(1-p);
+          item.position.z += .32*Math.sin(p*Math.PI);
+          if (p===1) lifted = 0;
+        }
         hand.rotation.z -= .25*response;
       } else stack.position.y = 0;
-      if (hero) setToyBlink(hero,t%4.83>4.7);
+      if (hero) setToyBlink(hero,!still && t%4.83>4.7);
     },
     tap(hits) {
       if (read().solved) return;
