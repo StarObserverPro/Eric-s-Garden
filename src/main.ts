@@ -1,6 +1,7 @@
 import "../styles.css";
 import {
   CROPS,
+  SAVE_KEY,
   LEVELS,
   LEVEL_GOAL,
   awardAnswer,
@@ -30,7 +31,7 @@ import {
 } from "./game/model";
 import { openMap } from "./ui/route-map";
 import { sprinkle } from "./ui/watering";
-import { loadBook } from "./game/practice-book";
+import { loadBook, creditAnswer, saveBook } from "./game/practice-book";
 import { countCare } from "./game/arithmetic";
 import { renderArithmeticCompletion, type SharingAction } from "./ui/arithmetic";
 import { cropArt } from "./ui/arithmetic-art";
@@ -39,6 +40,9 @@ import { gardenQuestion } from "./ui/arithmetic-learning";
 import { mountPractice } from "./ui/practice";
 import { renderLearningQuestion } from "./ui/arithmetic-question";
 import { dialogs } from "./ui/dialogs";
+import { loadAtlas, saveAtlas, MAP_KEY, isZone, type Place } from "./game/farm-map";
+import { mountAtlas } from "./ui/atlas";
+import { mountWorkshop } from "./ui/workshop";
 import { createRuntime } from "./render/runtime";
 
 mountToolArt();
@@ -65,7 +69,12 @@ const element = {
 let statsScrollBeforeQuestion = 0;
 const notebook = loadBook(localStorage);
 let state = loadState(localStorage, notebook.flowers);
-const practice = mountPractice(() => state, notebook, onCorrect, goToNextLevel, advanceGrowth);
+const mapData = loadAtlas(localStorage);
+const practice = mountPractice(() => state, notebook, onCorrect, goToNextLevel, advanceGrowth, () => {
+  mapData.market++;
+  saveAtlas(localStorage, mapData);
+  creditOutsideGarden();
+});
 const runtime = createRuntime(
   () => state,
   act,
@@ -123,6 +132,7 @@ function updateScore() {
   const next = el<HTMLButtonElement>("gardenNext");
   next.textContent = last ? "完成闯关" : nextOrder(state) === state.level + 1 ? "下一关" : `去第 ${nextOrder(state) + 1} 关`;
   next.hidden = !canAdvance(state);
+  el("farmTally").textContent = state.levelCorrect + "/" + LEVEL_GOAL;
   el("stars").textContent = String(state.stars);
   el("stars").parentElement!.setAttribute("aria-label", `答题共获得 ${state.stars} 颗星`);
   element.next.hidden = !canAdvance(state);
@@ -190,7 +200,7 @@ function update() {
     : canAdvance(state) ? "这一关的星星集齐啦！"
     : done ? `分菜或做口算，再答对 ${left} 题！`
     : !state.planted ? state.levelCorrect >= LEVEL_GOAL ? "去播种，收齐后再答一题！"
-      : "先播种，收齐菜，答对 5 题！"
+      : "点播种，先备好种子！"
     : care.remaining ? `还要浇 ${care.remaining} 块地`
     : care.pests ? `还有 ${care.pests} 块地有虫，点「赶虫」`
     : care.total ? state.level ? "点「长大」，算一算！" : "浇好啦，点「长大」吧！"
@@ -273,9 +283,10 @@ function act(index: number, last = true, pickedBefore = harvestedTotal(state)) {
       state.tool = "spray";
   }
   if (last || result.finished) {
-    commit(result);
-    // A row can take us past four, especially after individual taps.
-    if (p.harvested && state.level > 0 && pickedBefore < 4 && harvestedTotal(state) >= 4 && !result.finished) practice.offerStory("pick");
+    // Count the entire row first. Don't reveal the remainder underneath the problem.
+    const ask = p.harvested && pickedBefore < 4 && harvestedTotal(state) >= 4 && !result.finished;
+    commit(ask ? {} : result);
+    if (ask) practice.offerStory("pick");
   }
 }
 function shareAction(action: SharingAction): void {
@@ -436,7 +447,7 @@ el("growBtn").onclick = () => {
     group.forEach((p, i) => act(p.index, i === group.length - 1, pickedBefore));
     return;
   }
-  if (!practice.offerStory("grow")) advanceGrowth();
+  if (!practice.offerStory(state.planted ? "grow" : "sow")) advanceGrowth();
 };
 function advanceGrowth() {
   const previous = state.round;
@@ -481,10 +492,12 @@ sound.onchange = () => {
   ding(660);
 };
 el("resetBtn").onclick = () => {
-  if (!window.confirm("从第 1 关重新开始吗？菜园进度和口算记录都会清空。")) return;
+  if (!window.confirm("清空种菜、集市、全部几何任务和星星记录吗？")) return;
   settings.close();
   state = resetState(localStorage);
   practice.reset();
+  localStorage.removeItem(MAP_KEY);
+  Object.assign(mapData, loadAtlas(localStorage));
   update();
   showToast("已回到第一关。");
 };
@@ -492,7 +505,7 @@ el("speakBtn").onclick = () => {
   if (!("speechSynthesis" in window)) return showToast("这个浏览器暂时不能朗读。");
   speechSynthesis.cancel();
   const line = new SpeechSynthesisUtterance(
-    `第${state.level + 1}关。${instruction}。${!state.planted ? "点数学闯关开始答题。答对一题就能得到一颗星。" : ""}`,
+    `第${state.level + 1}关。${instruction}。${!state.planted ? "点播种，先数数要准备多少种子。" : ""}`,
   );
   line.lang = "zh-CN";
   line.rate = 0.87;
@@ -501,5 +514,54 @@ el("speakBtn").onclick = () => {
   };
   speechSynthesis.speak(line);
 };
+// Each task owns a draft. Only the shared star total and reward counter
+// cross activity boundaries, never the current crop order's pass conditions.
+function creditOutsideGarden() {
+  state.stars++;
+  saveState(localStorage, state);
+  updateScore();
+  ding(830);
+}
+const atlas = mountAtlas(enter);
+const workshop = mountWorkshop(mapData, () => saveAtlas(localStorage,mapData), () => {
+  const milestone = creditAnswer(notebook);
+  saveBook(localStorage,notebook);
+  creditOutsideGarden();
+  if (milestone) {
+    el("flowerTitle").textContent = `你已经答对 ${notebook.flowers} 道题啦！`;
+    el<HTMLDialogElement>("flowerDialog").showModal();
+  }
+}, overview);
+const activeKey="eric-active-place";
+let started=false;
+function setPlace(id: Place | "atlas") {
+  window.speechSynthesis?.cancel();
+  document.body.dataset.activity=id;
+  runtime.setActive(id==="garden");
+  try { sessionStorage.setItem(activeKey,id==="market" ? "atlas" : id); } catch { /* No tab restoration. */ }
+}
+function overview() {
+  setPlace("atlas");
+  atlas.show(state,mapData);
+}
+function enter(place:Place) {
+  atlas.hide();
+  setPlace(place);
+  if (place==="garden") {
+    if (!localStorage.getItem(SAVE_KEY)) saveState(localStorage,state);
+    if (!started) {
+      started=true;
+      void runtime.start(simple.checked);
+    }
+    update();
+  } else if (place==="market") {
+    practice.market(overview);
+  } else workshop.open(place);
+}
+el("toAtlas").onclick=overview;
+let last="";
+try { last=sessionStorage.getItem(activeKey) ?? ""; } catch { /* start in the overview */ }
 update();
-void runtime.start(simple.checked);
+if (last==="garden" && localStorage.getItem(SAVE_KEY)) enter(last);
+else if (isZone(last) && localStorage.getItem(MAP_KEY)) enter(last);
+else overview();

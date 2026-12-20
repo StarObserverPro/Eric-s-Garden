@@ -165,7 +165,6 @@ footer,
 #growBtn,
 .goal,
 #orderList > div,
-.go,
 #guide {
   display: flex;
   align-items: center;
@@ -280,8 +279,7 @@ nav {
   height: 94%;
   aspect-ratio: 1;
 }
-.order,
-#practiceBtn {
+.order {
   width: var(--side);
   position: absolute;
   top: 47%;
@@ -350,64 +348,6 @@ nav {
   --icon: min(4.6vw, 7vh, 65px);
   aspect-ratio: 1;
   display: block;
-}
-#practiceBtn {
-  right: var(--edge);
-  background: linear-gradient(150deg, #6dc7ef, #5983f0 60%, #7d76e8);
-  border: 5px solid #fffdf0;
-  box-shadow:
-    0 6px 0 #4354ab,
-    0 11px 19px #305c5a50;
-  padding: 1.2em 5px 0.85em;
-  color: #fff;
-  font-size: clamp(19px, 1.85vw, 30px);
-  text-shadow: 0 2px #3d5bab;
-}
-#practiceBtn::before,
-#practiceBtn::after {
-  content: "";
-  position: absolute;
-  width: 11%;
-  height: 18%;
-  top: -11%;
-  left: 22%;
-  border: 3px solid ivory;
-  background: linear-gradient(100deg, #ffbd1f, #ffde54, #ff9d2a);
-  border-radius: 30px;
-  box-shadow: 0 3px #764c6670;
-}
-#practiceBtn::after {
-  left: auto;
-  right: 22%;
-}
-#practiceBtn b {
-  display: block;
-  white-space: nowrap;
-  font-size: min(2.12vw, 32px);
-  margin: 0.4em auto 0.55em;
-  color: #fffce9;
-  letter-spacing: -0.03em;
-}
-#practiceBtn.is-long b {
-  font-size: min(1.38vw, 21px);
-  white-space: normal;
-}
-.go {
-  background: linear-gradient(#ffef7a, #ffc638);
-  color: #7b4413;
-  box-shadow:
-    0 4px #eb8b15,
-    inset 0 3px #fff29c;
-  border-radius: 99px;
-  margin: auto;
-  width: 86%;
-  padding: 0.32em 0.07em;
-  text-shadow: 0 1px #fff5b5;
-  font-size: 0.9em;
-  gap: 0.14em;
-}
-.go i {
-  font: 900 1.5em/0.6 sans-serif;
 }
 .play-controls {
   display: contents;
@@ -651,50 +591,13 @@ details {
     justify-items: center;
     pointer-events: none;
   }
-  #practiceBtn, footer, #guide {
+  footer, #guide {
     position: static;
     transform: none;
     width: 100%;
   }
-  #practiceBtn, footer {
+  footer {
     pointer-events: auto;
-  }
-  #practiceBtn {
-    position: relative;
-    inset: auto;
-    padding: 1.7vw 2.2vw;
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    font-size: min(4.4vw, 26px);
-    border-width: 3px;
-    border-radius: 5vw;
-  }
-  #practiceBtn b,
-  #practiceBtn.is-long b {
-    font-size: min(5.4vw, 31px);
-    margin: 0;
-    white-space: nowrap;
-  }
-  #practiceBtn.is-long b {
-    font-size: min(3.8vw, 22px);
-  }
-  #practiceBtn::before,
-  #practiceBtn::after {
-    width: 4%;
-    height: 27%;
-    top: -21%;
-    left: 6%;
-    border-width: 2px;
-  }
-  #practiceBtn::after {
-    left: 16%;
-  }
-  .go {
-    margin: 0;
-    width: auto;
-    padding: 0.35em 0.7em;
-    font-size: inherit;
   }
   #guide {
     grid-row: 1;
@@ -764,15 +667,7 @@ details {
     height: var(--icon);
     --icon: 6vw;
   }
-  #practiceBtn {
-    padding: 1vh 1vw;
-    font-size: 2.4vh;
-  }
   #growBtn { font-size: min(3.3vh, 26px); }
-  #practiceBtn.is-long b { font-size: min(2.4vh, 22px); }
-  #practiceBtn b {
-    font-size: 3vh;
-  }
   #guide {
     padding-bottom: 0.5vh;
   }
@@ -801,8 +696,7 @@ details {
     font-size: 16px;
     border-width: 2px;
   }
-  .order,
-  #practiceBtn {
+  .order {
     border-width: 3px;
     border-radius: 19px;
   }
@@ -830,9 +724,6 @@ details {
     width: var(--icon);
     height: var(--icon);
     --icon: min(5vw, 6.8vh);
-  }
-  #practiceBtn {
-    font-size: min(2.3vw, 4.5vh);
   }
   #tools {
     padding: 1px 7px;
@@ -928,39 +819,6 @@ details {
   white-space: nowrap;
   text-shadow: none;
 }
-#practiceBtn.story {
-  padding: 1.05em .53em .68em;
-  background: linear-gradient(145deg,#478fd8,#4566c5 70%,#615cc7);
-}
-#practiceBtn.story b {
-  white-space: normal;
-  text-align: left;
-  color: #fff;
-  letter-spacing: 0;
-  font-size: clamp(16px, 1.4vw, 21px);
-  margin: .65em 0;
-  line-height: 1.42;
-  text-shadow: 0 1px #244989;
-}
-#practiceBtn.story::before, #practiceBtn.story::after { height: 12%; top: -7%; }
-@media (min-aspect-ratio: 108/100) and (max-height: 590px) {
-  #practiceBtn.story { padding: .4em; }
-  #practiceBtn.story .math-note { display: none; }
-  #practiceBtn.story b { font-size: clamp(12px, min(2vw, 3.6vh), 16px); margin: .42em 0 .56em; }
-}
-@media (max-aspect-ratio: 108/100) {
-  #practiceBtn.story {
-    padding: .51em .55em;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: .58em;
-    border-radius: min(5vw,24px);
-  }
-  #practiceBtn.story::before, #practiceBtn.story::after { height: 17%; top: -12%; }
-  #practiceBtn.story .math-note, #practiceBtn.story + #guide { display: none; }
-  #practiceBtn.story b { margin: 0; font-size: clamp(14px, 4.05vw, 19px); line-height: 1.35; }
-  #practiceBtn.story .go { padding-inline: .5em; font-size: .9em; }
-  #practiceBtn .math-note, #practiceBtn .go { white-space: nowrap; }
-}
 @media (max-width: 480px) {
   #settingsDialog { padding: 13px 16px 18px; font-size: 16px; }
   #settingsDialog h2 { padding-bottom: 6px; }
@@ -971,20 +829,7 @@ details {
 }
 
 /* Question progress is separate from the harvest totals. */
-#practiceBtn:not(.story) {
-  background: linear-gradient(152deg,#52b8eb,#456ede 60%,#6856ce);
-  width: min(19vw, 295px);
-  box-shadow: 0 6px #394699, 0 9px 24px #26455754;
-}
-#practiceBtn:not(.story) .math-note { font-size: 1.1em; }
-#practiceBtn:not(.story) .go {
-  font-size: 1em;
-  padding-block: .45em;
-  box-shadow: 0 4px #ec8714, inset 0 3px #fff6a9, 0 0 15px #ffe95691;
-}
-#practiceBtn .go i { animation: math-arrow 2.3s ease-in-out infinite; }
-@keyframes math-arrow { 35% { transform: translateX(.10em); } }
-.sign-stars, .summary-stars {
+.summary-stars {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -992,11 +837,7 @@ details {
   margin: .48em auto .12em;
   width: 88%;
 }
-:is(.sign-stars,.summary-stars) > span { display: block; flex: 1; max-width: 44px; aspect-ratio: 1; }
-.sign-stars .pending { opacity: .72; filter: grayscale(1) brightness(1.6); }
 .summary-stars .pending { opacity: .35; filter: grayscale(1); }
-#practiceBtn.story .sign-stars { display: none; }
-#practiceBtn:not(.story) b { margin: .3em auto .45em; }
 #gardenNext {
   pointer-events: auto;
   font-size: clamp(16px, 1.7vw, 29px);
@@ -1010,40 +851,16 @@ details {
 }
 #guide:has(#gardenNext:not([hidden])) #message { display: none; }
 @media (min-aspect-ratio: 108/100) and (max-height: 590px) {
-  #practiceBtn:not(.story) { padding: .85em .3em .5em; }
-  #practiceBtn:not(.story) .sign-stars { margin-top: .2em; }
-  #practiceBtn:not(.story) b { margin: .18em auto .28em; }
   #gardenNext { min-height: 35px; padding: .2em .9em; }
 }
 @media (max-aspect-ratio: 108/100) {
-  #practiceBtn:not(.story) {
-    width: 100%;
-    grid-template-columns: minmax(0,1fr) auto auto;
-    grid-template-rows: auto auto;
-    row-gap: .16em;
-    column-gap: 2vw;
-    padding: min(1.9vw, 1.1vh) 2.1vw;
-    text-align: center;
-  }
-  #practiceBtn:not(.story) .math-note { font-size: min(4.45vw,2.5vh); }
-  #practiceBtn .sign-stars { margin: 0; width: min(25vw, 15vh); gap: 0; grid-row: 2; justify-self: center; }
-  #practiceBtn:not(.story) b, #practiceBtn:not(.story) .go { grid-row: 1 / span 2; margin: 0; }
-  #practiceBtn:not(.story) b { grid-column: 2; font-size: min(4.7vw,2.6vh); }
-  #practiceBtn.is-long:not(.story) b { font-size: min(3.7vw,2.2vh); }
-  #practiceBtn:not(.story) .go { grid-column: 3; padding: .5em .54em; font-size: min(4.35vw,2.45vh); }
-  #practiceBtn.story + #guide:has(#gardenNext:not([hidden])) { display: flex; }
-  #practiceBtn.story + #guide #gardenNext { min-height: 36px; }
-  #practiceBtn::before, #practiceBtn::after { height: 21%; top: -15%; }
   #guide { padding-bottom: 0; }
   .play-controls { gap: min(3.9vw, 2.1vh); }
   #tools span { height: 60%; }
   .pill:has(#stars) { padding-right: 1.25vw; }
 }
 @media (max-aspect-ratio: 108/100) and (min-aspect-ratio: 2/3) {
-  #practiceBtn:not(.story) { grid-template-columns: auto 1fr auto auto; grid-template-rows: auto; }
-  #practiceBtn:not(.story) :is(.math-note,.sign-stars,b,.go) { grid-area: auto; }
   .play-controls { gap: 1.65vh; }
-  #practiceBtn .sign-stars { width: min(17vw,13vh); }
 }
 
 /* The district stays attached to its level throughout the planting cycle. */
@@ -1062,9 +879,6 @@ details {
   letter-spacing: .05em;
   margin-top: .18em;
 }
-#practiceBtn.story.growth {
-  background: linear-gradient(150deg,#2ea9be,#2877b9 62%,#5863c6);
-}
 #practiceDialog .advance-actions .garden-resume {
   background: linear-gradient(#fff08b,#ffbc21);
   color: #71380d;
@@ -1082,7 +896,6 @@ details {
 @media (min-aspect-ratio: 108/100) and (max-height: 490px) {
   #levelBadge { line-height: 1.1; padding: .1em 0; }
   #levelBadge small { font-size: 11px; margin-top: .05em; }
-  #practiceBtn.story b { font-size: clamp(11px, 3.6vh, 15px); }
 }
 
 #levelBadge::after {

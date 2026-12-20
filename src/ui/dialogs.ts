@@ -39,7 +39,7 @@ export const dialogs = `
 </dialog>
 <dialog id="practiceDialog" class="toy-dialog" aria-labelledby="practiceTitle">
   <div class="practice-head">
-    <h2 id="practiceTitle"><img src="${hudArtUrl('brand-sprout')}" alt="">数学闯关</h2>
+    <h2 id="practiceTitle"><img src="${hudArtUrl('brand-sprout')}" alt=""><span id="practiceHeading">菜园口算</span></h2>
     <span class="level-meter" title="答题总星数"><span data-icon="reward-star"></span><b></b></span>
     <button type="button" id="choosePractice">选题</button>
     <button type="button" id="closePractice" aria-label="退出答题">×</button>

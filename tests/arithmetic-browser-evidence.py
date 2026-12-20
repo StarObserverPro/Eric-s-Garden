@@ -1,7 +1,5 @@
 """Play from the windmill to the orchard without WebGL. Only ordinary controls can change a save."""
-import operator
-
-from browser_support import BOOK, garden_snapshot, check_frame, check_dialog, check_targets, chromium, ready, saved, session
+from browser_support import BOOK, garden_snapshot, check_frame, check_dialog, check_targets, chromium, problem, ready, saved, session
 
 EXPECTED = ["tomato", "corn", "lettuce", "2", "6"]
 EQUATIONS = ["4 > 3", "3 > 2", "1 + 1 + 1 + 1 = 4", "3 − 1 = 2", "3 + 3 = 6"]
@@ -52,13 +50,8 @@ def answer_problem(page, click, mode, expected=None):
         assert not page.locator(".practice-equation").count()
         click(".practice-hint")
     equation = page.locator(".practice-equation")
-    left, blank = equation.get_attribute("aria-label").split(" = ")
-    assert blank == "?" and (expected is None or left == expected), (mode, left, expected)
-    a, op, b = left.split()
-    if op == "÷":
-        assert int(a) % int(b) == 0
-    result = {"+": operator.add, "−": operator.sub, "×": operator.mul, "÷": operator.floordiv}[op](int(a), int(b))
-    assert 0 <= result <= 99
+    left, result = problem(page)
+    assert expected is None or left == expected, (mode, left, expected)
     click(f'.practice-choice:text-is("{result}")')
     after = check_credit(page, click, before)
     assert equation.get_attribute("aria-label") == f"{left} = {result}"
@@ -68,10 +61,11 @@ def answer_problem(page, click, mode, expected=None):
         assert not after["harvestAnswered"] and not page.locator(".math-advance").count()
         click(".garden-resume")
         page.locator("#practiceDialog").wait_for(state="hidden")
-        if mode == "grow":
+        if mode in ("sow", "grow"):
             # The actual growth is committed in the dialog's close event.
-            page.locator('#growBtn[data-step="grow"]').wait_for(state="hidden")
+            page.locator(f'#growBtn:not([data-step="{mode}"])').wait_for()
             assert saved(page)["round"] == before["round"] + 1
+            assert saved(page)["planted"]
 
 
 def question(page, click, level, source):
@@ -116,11 +110,10 @@ def controls(page):
     }""")
     assert abs(tray["y"] - action["y"]) < 1
     assert abs(tray["height"] - action["height"]) < 1
-    if page.viewport_size["width"] < 500:
-        card = bounds("#practiceBtn")
-        assert abs(card["x"] - tray["x"]) < 1
-        assert abs(card["x"] + card["width"] - action["x"] - action["width"]) < 1
-        assert card["y"] + card["height"] < tray["y"]
+    assert page.locator("#practiceBtn").count() == 0
+    for selector in ["#farmTally", "#toAtlas", "#growBtn"]:
+        r = bounds(selector)
+        assert r and r["x"] >= -1 and r["x"] + r["width"] <= page.viewport_size["width"] + 1, (selector, r)
     return tray["x"], action["x"], action["width"]
 
 
@@ -129,6 +122,13 @@ def harvest(page, click, level):
     initial_stars = saved(page)["stars"]
     before = controls(page)
     click("#growBtn")
+    if not level:
+        # Closing without an answer cannot plant, advance a stage or mint a star.
+        click("#closePractice")
+        page.locator("#practiceDialog").wait_for(state="hidden")
+        assert not saved(page)["planted"] and saved(page)["stars"] == initial_stars
+        click("#growBtn")
+    answer_problem(page, click, "sow", "3 + 4" if not level else None)
     after = controls(page)
     assert after == before, (level, before, after)
     for stage in range(1, 4):
@@ -150,18 +150,16 @@ def harvest(page, click, level):
                 plot = saved(page)["plots"][i]
                 assert plot["watered"] if tool == "water" else not plot["pest"], (tool, i)
         assert page.locator("#growBtn").get_attribute("data-step") == "grow"
-        assert saved(page)["stars"] == initial_stars + (stage - 1 if level else 0)
+        assert saved(page)["stars"] == initial_stars + stage
         click("#growBtn")
-        if level:
-            if level == 1 and stage == 1:
-                prompt = page.locator(".practice-task").inner_text()
-                click("#closePractice")
-                assert saved(page)["round"] == stage
-                click("#growBtn")
-                assert page.locator(".practice-task").inner_text() == prompt
-            answer_problem(page, click, "grow")
-        else:
-            assert page.locator("#practiceDialog").is_hidden()
+        if level == 1 and stage == 1:
+            prompt = page.locator(".practice-task").inner_text()
+            click("#closePractice")
+            page.locator("#practiceDialog").wait_for(state="hidden")
+            assert saved(page)["round"] == stage
+            click("#growBtn")
+            assert page.locator(".practice-task").inner_text() == prompt
+        answer_problem(page, click, "grow")
 
     state = saved(page)
     assert state["round"] == 4
@@ -169,12 +167,20 @@ def harvest(page, click, level):
     indices = [p["index"] for p in state["plots"] if p["crop"]]
     assert page.locator("#plots button.ripe").count() == len(indices)
     check_targets(page, indices)
-    for count, i in enumerate(indices, 1):
-        click(f'button[data-plot="{i}"]')
+    groups = [[i] for i in indices]
+    if level == 1:
+        # Pick the first item in the second row, then harvest the entire first
+        # row. The one prompt should use the actual count of five, not four.
+        groups[:5] = [[4], [0, 1, 2, 3]]
+    count = 0
+    for group in groups:
+        click("#growBtn" if len(group) > 1 else f'button[data-plot="{group[0]}"]')
         state = saved(page)
-        assert state["plots"][i]["harvested"] and sum(state["harvested"].values()) == count
+        count += len(group)
+        assert all(state["plots"][i]["harvested"] for i in group)
+        assert sum(state["harvested"].values()) == count
         assert page.locator("#plots button.ripe").count() == len(indices) - count
-        if level and count == 4:
+        if count - len(group) < 4 <= count:
             numbers = page.locator(".practice-task mark").all_text_contents()
             assert sorted(map(int, numbers)) == [count, len(indices)]
             assert "还差" not in page.locator("#message").inner_text()
@@ -183,8 +189,8 @@ def harvest(page, click, level):
             assert saved(page)["harvested"] == state["harvested"]
             assert page.locator("#gardenNext").is_hidden()
     assert state["harvested"] == TARGETS[level]
-    assert state["stars"] == initial_stars + (4 if level else 0), "farming awarded stars"
-    assert state["levelCorrect"] == (5 if level else 1)
+    assert state["stars"] == initial_stars + 5, "unexpected credit for sow, growth or pick"
+    assert state["levelCorrect"] == 5
     assert not state["harvestAnswered"]
     page.locator("#levelDialog[open]").wait_for()
     check_dialog(page, "#levelDialog")
@@ -264,7 +270,7 @@ def share(page, click, level, skip):
     click('[data-focus-key="take-0"]')
     click('[data-focus-key="put-0"]')
     check_credit(page, click, after, new=False)
-    assert page.locator("#nextLevelBtn").is_hidden()
+    assert page.locator("#nextLevelBtn").is_visible()
     click('[data-focus-key="restart"]')
     check_baskets(page, total, initial)
     click('[data-focus-key="put-0"]')
@@ -276,13 +282,150 @@ def share(page, click, level, skip):
     assert saved(page) == partial
     assert page.locator('[data-focus-key="take-0"]').is_enabled()
     check_baskets(page, total, [1, 0])
-    assert page.locator("#nextLevelBtn").is_hidden()
+    assert page.locator("#nextLevelBtn").is_visible()
     practise_from_basket(page, click, 2)
+
+
+def farm_map(page, click):
+    """Switch topics with live crops and a partly marked geometry board."""
+    atlas = page.locator("#atlas")
+    atlas.wait_for()
+    pins = atlas.locator("[data-place]")
+    want = {"garden", "market", "nursery", "field", "fence", "flowers", "road", "water", "share", "barn"}
+    centers = pins.evaluate_all("""buttons => buttons.filter(b => {
+        const r = b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }).map(b => b.dataset.place)""")
+    assert want <= set(centers), ("inaccessible map destinations", want - set(centers))
+    assert not page.locator("#practiceBtn").count()
+    check_frame(page, f'atlas-{page.viewport_size["width"]}')
+
+    pin = atlas.locator('[data-place="flowers"]')
+    original = pin.bounding_box()
+    click('#atlas [aria-label="放大地图"]')
+    enlarged = pin.bounding_box()
+    assert enlarged["width"] > original["width"] * 1.1
+    # Dragging on a landmark pans instead of accidentally starting a problem.
+    x, y = enlarged["x"] + enlarged["width"] / 2, enlarged["y"] + enlarged["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y + 24, steps=4)
+    page.mouse.up()
+    assert pin.bounding_box()["x"] > enlarged["x"] + 25
+    click('#atlas [aria-label="回到全景"]')
+    assert abs(pin.bounding_box()["x"] - original["x"]) < 2
+
+    click('[data-place="garden"]')
+    ready(page, "canvas")
+    click("#growBtn")
+    assert problem(page) == ("3 + 4", 7)
+    click('.practice-choice:text-is("7")')
+    click(".garden-resume")
+    page.locator('#growBtn[data-step="water"]').wait_for()
+    click('[data-tool="water"]')
+    click('button[data-plot="0"]')
+    before = garden_snapshot(page)
+    assert saved(page)["plots"][0]["watered"]
+    click("#toAtlas")
+
+    click('[data-place="field"]')
+    page.locator("#workshop").wait_for()
+    assert page.locator(".geo-level").count() == 5
+    assert page.locator(".geo-step").count() == 3
+    assert page.locator(".geo-tile").count() == 12
+    cell = '.geo-tile[data-cell="0"]'
+    click(cell)
+    page.locator("#geoNumber").fill("6")
+    click("#geoCheck")
+    assert page.locator('#geoNotice[data-status="retry"]').is_visible()
+    assert saved(page)["stars"] == 1, "area alone must not pass the field operation"
+    click('.geo-level[data-level="4"]')
+    click('.geo-step[data-step="2"]')
+    click("#geoBack")
+
+    # All other workshops are directly accessible, including their harder stages.
+    for zone in ["water", "barn", "fence", "nursery", "flowers", "road", "share"]:
+        click(f'[data-place="{zone}"]')
+        page.locator("#workshop").wait_for()
+        if zone == "nursery" and page.viewport_size["width"] == 390:
+            page.set_viewport_size({"width": 320, "height": 568})
+            assert page.locator("#geoCheck").evaluate(
+                "b => b.getBoundingClientRect().bottom <= innerHeight"
+            ), "check button below the fold on a small phone"
+            page.set_viewport_size({"width": 390, "height": 844})
+        if zone == "water":
+            for attempt in range(2):
+                if attempt:
+                    click("#geoReset")
+                for _ in range(2):
+                    click('.sb-controls button:text-is("右转")')
+                assert page.locator(".sb-controls output").inner_text() == "东"
+                click("#geoCheck")
+                page.locator("#geoNext").wait_for()
+                assert saved(page)["stars"] == 2, "replaying a fixed task earned another star"
+        if zone == "barn":
+            for _ in range(3):
+                click(".sb-pad button")
+            assert page.locator(".sb-pad button").inner_text() == "3"
+            click("#geoCheck")
+            page.locator("#geoNext").wait_for()
+        if zone == "fence":
+            for i in (1, 2):
+                for edge in [f"h:{i}:1", f"h:{i}:3", f"v:1:{i}", f"v:3:{i}"]:
+                    click(f'.geo-edge[data-edge="{edge}"]')
+            page.locator("#geoNumber").fill("8")
+            click("#geoCheck")
+            page.locator("#geoNext").wait_for()
+        click('.geo-level[data-level="4"]')
+        click('.geo-step[data-step="2"]')
+        assert page.locator("#geoCheck").is_visible()
+        assert page.locator('.geo-level[aria-pressed="true"]').get_attribute("data-level") == "4"
+        assert page.locator('.geo-step[aria-pressed="true"]').get_attribute("data-step") == "2"
+        click("#geoBack")
+
+    click('[data-place="field"]')
+    page.locator("#workshop").wait_for()
+    assert page.locator('.geo-level[aria-pressed="true"]').get_attribute("data-level") == "4"
+    assert page.locator('.geo-step[aria-pressed="true"]').get_attribute("data-step") == "2"
+    click('.geo-level[data-level="0"]')
+    click('.geo-step[data-step="0"]')
+    assert page.locator(cell).get_attribute("aria-pressed") == "true"
+    assert page.locator("#geoNumber").input_value() == "6"
+    page.reload()
+    page.locator("#workshop").wait_for()
+    assert page.locator(cell).get_attribute("aria-pressed") == "true"
+    assert page.locator("#geoNumber").input_value() == "6"
+
+    # 3 × 2 at the top left, then a translated 4 × 3 on the next, wider grid.
+    for i in [1, 2, 4, 5, 6]:
+        click(f'.geo-tile[data-cell="{i}"]')
+    click("#geoCheck")
+    page.locator("#geoNext").wait_for()
+    assert saved(page)["stars"] == 5
+    click("#geoNext")
+    assert page.locator(".geo-tile").count() == 20
+    for i in [6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19]:
+        click(f'.geo-tile[data-cell="{i}"]')
+    page.locator("#geoNumber").fill("12")
+    click("#geoCheck")
+    page.locator("#geoNext").wait_for()
+    assert saved(page)["stars"] == 6
+    assert saved(page)["levelCorrect"] == 1 and not saved(page)["harvestAnswered"]
+    click("#geoBack")
+    click('[data-place="garden"]')
+    ready(page, "canvas")
+    assert garden_snapshot(page) == before
+    assert page.locator("#stars").inner_text() == "6"
+    assert page.locator("#farmTally").inner_text() == "1/5"
+    assert page.locator("#gardenNext").is_hidden()
 
 
 with chromium("--disable-webgl") as browser:
     for name, width, height, touch in [("desktop", 1440, 900, False), ("touch", 390, 844, True)]:
+        with session(browser, f"atlas-{name}", width, height, touch) as (page, click):
+            farm_map(page, click)
         with session(browser, name, width, height, touch) as (page, click):
+            click('[data-place="garden"]')
             ready(page, "canvas")
             check_frame(page, f"canvas-{name}")
             for level in range(5):
@@ -298,10 +441,10 @@ with chromium("--disable-webgl") as browser:
                 assert page.locator("#nextLevelBtn").is_visible()
                 earned = saved(page)
                 assert earned["levelCorrect"] == 5 and earned["harvestAnswered"]
-                # After the tutorial, each level has a table, three growth
-                # prompts, a picking prompt and a harvest answer. The last
-                # two levels also include a second table after the harvest.
-                assert earned["stars"] == [5, 11, 17, 24, 31][level]
+                # Seven per order: table, sow, three growths, pick, harvest.
+                # Three extra post-harvest problems on day one, plus a second
+                # table in each of the last two levels.
+                assert earned["stars"] == [10, 17, 24, 32, 40][level]
                 click("#nextLevelBtn")
                 state = saved(page)
                 assert state["level"] == level + 1 and state["sharing"] is None

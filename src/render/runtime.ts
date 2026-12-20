@@ -19,7 +19,8 @@ export function createRuntime(
     frame = 0,
     time = 0,
     last = 0;
-  let dirty = true,
+  let active = false,
+    dirty = true,
     frozen = false,
     closing = false;
   let plots = visiblePlots(getState());
@@ -111,11 +112,11 @@ export function createRuntime(
   }
   canvas.addEventListener("webglcontextlost", onLoss);
   function schedule() {
-    if (!frame && !frozen && !closing && !document.hidden && scene) frame = requestAnimationFrame(tick);
+    if (active && !frame && !frozen && !closing && !document.hidden && scene) frame = requestAnimationFrame(tick);
   }
   function tick(ms: number) {
     frame = 0;
-    if (!scene || document.hidden || frozen) return;
+    if (!active || !scene || document.hidden || frozen) return;
     if (!dirty && (ms - last < 32 || document.querySelector("dialog[open]"))) {
       if (!document.querySelector("dialog[open]")) schedule();
       return;
@@ -260,5 +261,15 @@ export function createRuntime(
     frozen = false;
     resize();
   });
-  return { start, refresh, targets };
+  function setActive(value:boolean) {
+    active=value;
+    if (active) resize();
+    else {
+      if (frame) cancelAnimationFrame(frame);
+      frame=0;
+      touches.clear();
+      turn=pinch=undefined;
+    }
+  }
+  return { start, refresh, targets, setActive };
 }

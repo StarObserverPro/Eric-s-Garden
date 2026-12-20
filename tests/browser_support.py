@@ -1,5 +1,7 @@
 """The production build under Chromium, with no app-side test hooks."""
+import ast
 import base64
+import operator
 import os
 import shutil
 from contextlib import contextmanager
@@ -72,6 +74,26 @@ def session(browser, name, width, height, touch=False, url=URL, strict_console=F
         raise
     finally:
         page.context.close()
+
+
+def calculate(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, int):
+        return node.value
+    assert isinstance(node, ast.BinOp)
+    op = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+    value = op[type(node.op)](calculate(node.left), calculate(node.right))
+    assert int(value) == value and 0 <= value <= 99
+    return int(value)
+
+
+def problem(page):
+    assert page.locator('.practice-task[lang="en"]').count() == 1
+    assert page.locator(".practice-task mark").count() in (2, 3)
+    equation = page.locator(".practice-equation").get_attribute("aria-label")
+    left, right = equation.split(" = ")
+    assert right == "?", equation
+    plain = left.replace("×", "*").replace("÷", "/").replace("−", "-")
+    return left, calculate(ast.parse(plain, mode="eval").body)
 
 
 def ready(page, kind):
