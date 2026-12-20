@@ -1,21 +1,23 @@
 """Smoke-test the built Three.js scene, a real WebGL context loss and a new entry."""
-from browser_support import check_frame, check_dialog, check_targets, chromium, ready, saved, session
+from browser_support import check_frame, check_dialog, check_targets, chromium, problem, ready, saved, session
 
 
 with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader") as browser:
     with session(browser, "three", 1024, 768, strict_console=True) as (page, click):
         page.set_default_timeout(45000)
+        click('[data-place="garden"]')
         ready(page, "three")
         assert page.locator("#gardenCanvas").evaluate("c => Boolean(c.getContext('webgl2'))")
         check_frame(page, "three-desktop")
-        click("#practiceBtn")
+        click("#growBtn")
         check_dialog(page, "#practiceDialog")
+        assert page.locator('#practiceDialog[data-mode="sow"]').is_visible()
         assert page.locator(".practice-equation").get_attribute("aria-label") == "3 + 4 = ?"
         click('.practice-choice:text-is("7")')
         assert page.locator(".practice-equation").get_attribute("aria-label") == "3 + 4 = 7"
         click("#closePractice")
-
-        click("#growBtn")
+        page.locator('#growBtn:not([data-step="sow"])').wait_for()
+        assert saved(page)["round"] == saved(page)["stars"] == 1
         click('[data-tool="water"]')
         dry = [p["index"] for p in saved(page)["plots"] if p["crop"] and not p["watered"]]
         check_targets(page, dry)
@@ -64,6 +66,7 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
     # These isolated render fixtures only check drawing and picking. The
     # separate end-to-end run reaches the orchard by playing every previous day.
     with session(browser, "new-scenery", 390, 844, strict_console=True) as (page, click):
+        click('[data-place="garden"]')
         ready(page, "three")
         for index, district, crops in [
             (3, "orchard", ["carrot", "tomato", "corn", "pumpkin", "lettuce"]),
@@ -84,6 +87,14 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
             ready(page, "three")
             assert page.locator("body").get_attribute("data-district") == district
             click("#growBtn")
+            assert page.locator('#practiceDialog[data-mode="sow"]').is_visible()
+            click(".practice-hint")
+            _, answer = problem(page)
+            click(f'.practice-choice:text-is("{answer}")')
+            if page.locator("#flowerDialog").is_visible():
+                click("#flowerDialog button")
+            click(".garden-resume")
+            page.locator('#growBtn:not([data-step="sow"])').wait_for()
             state = saved(page)
             assert sorted({p["crop"] for p in state["plots"] if p["crop"]}) == sorted(crops)
             state.update(round=4, tool="harvest")

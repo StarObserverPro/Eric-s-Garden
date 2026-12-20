@@ -3,30 +3,9 @@
 Use just the rendered problems and real player actions. No fixtures that write
 the game save, and no dependence on a particular order of answer buttons.
 """
-import ast
-import operator
-
-from browser_support import BOOK, garden_snapshot, URL, capture, check_dialog, chromium, ready, saved, session
-
-
-def calculate(node):
-    if isinstance(node, ast.Constant) and isinstance(node.value, int):
-        return node.value
-    assert isinstance(node, ast.BinOp)
-    op = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
-    value = op[type(node.op)](calculate(node.left), calculate(node.right))
-    assert int(value) == value and 0 <= value <= 100
-    return int(value)
-
-
-def problem(page):
-    assert page.locator('.practice-task[lang="en"]').count() == 1
-    assert page.locator(".practice-task mark").count() in (2, 3)
-    equation = page.locator(".practice-equation").get_attribute("aria-label")
-    left, right = equation.split(" = ")
-    assert right == "?", equation
-    plain = left.replace("×", "*").replace("÷", "/").replace("−", "-")
-    return left, calculate(ast.parse(plain, mode="eval").body)
+from browser_support import (
+    BOOK, capture, check_dialog, chromium, garden_snapshot, problem, ready, saved, session, URL,
+)
 
 
 def check_layout(page):
@@ -51,9 +30,9 @@ def check_layout(page):
 with chromium() as browser:
     for width, height, touch in [(1366, 768, False), (390, 844, True), (320, 568, True)]:
         with session(browser, f"practice-{width}", width, height, touch, URL + "?canvas=1") as (page, click):
-            ready(page, "canvas")
             before = garden_snapshot(page)
-            click("#practiceBtn")
+            click('[data-place="market"]')
+            page.locator('#practiceDialog[open][data-mode="market"]').wait_for()
             check_layout(page)
             capture(page, f"practice-{width}")
             assert problem(page) == ("3 + 4", 7)
@@ -71,14 +50,16 @@ with chromium() as browser:
             assert problem(page) == ("3 + 4", 7)
             click('.practice-choice:text-is("7")')
             assert page.locator(".practice-equation").get_attribute("aria-label") == "3 + 4 = 7"
-            assert saved(page)["stars"] == saved(page)["levelCorrect"] == 1
+            assert saved(page)["stars"] == 1 and saved(page)["levelCorrect"] == 0
+            assert "已装 1 / 5" in page.locator(".practice-progress").inner_text()
             assert not page.locator(".math-advance").count()
             assert saved(page, BOOK)["tally"]["+"] == {"solved": 1, "first": 0}
             click("#closePractice")
             page.locator("#practiceDialog").wait_for(state="hidden")
             page.reload()
-            ready(page, "canvas")
-            click("#practiceBtn")
+            click('[data-place="market"]')
+            page.locator('#practiceDialog[open][data-mode="market"]').wait_for()
+            assert "已装 1 / 5" in page.locator(".practice-progress").inner_text()
             click("#choosePractice")
             click(".practice-retry")
             assert problem(page) == ("3 + 4", 7)
@@ -90,7 +71,7 @@ with chromium() as browser:
             seen = set()
             for i in range(5):
                 question, n = problem(page)
-                assert saved(page)["levelCorrect"] == min(5, 2 + i)
+                assert saved(page)["levelCorrect"] == 0 and not saved(page)["harvestAnswered"]
                 seen.add(question.split()[1])
                 check_layout(page)
                 if "÷" in question:
@@ -135,8 +116,15 @@ with chromium() as browser:
             page.keyboard.press("Escape")
             page.locator("#practiceDialog").wait_for(state="hidden")
             assert garden_snapshot(page) == before
+            assert saved(page)["levelCorrect"] == 0 and not saved(page)["harvestAnswered"]
+            click('[data-place="garden"]')
+            ready(page, "canvas")
+            assert page.locator("#stars").inner_text() == "12"
+            assert page.locator("#farmTally").inner_text() == "0/5"
             click("#statsBtn")
             click("#statsPractice")
+            # The market's two-step keypad setting is separate from the garden's.
+            assert page.locator(".practice-choice").count() == 4
             assert problem(page) == ("3 + 4", 7)
             click("#closePractice")
             page.locator("#statsDialog[open]").wait_for()
@@ -148,8 +136,10 @@ with chromium() as browser:
             page.once("dialog", lambda dialog: dialog.accept())
             click("#resetBtn")
             assert saved(page, BOOK)["flowers"] == 0 and not saved(page, BOOK)["review"]
-            # Five answers accumulate credit but may no longer bypass a garden or its harvest task.
-            click("#practiceBtn")
+            # Practising on this garden's own tally still counts for the order.
+            # Even five answers cannot bypass sowing, tending or the harvest task.
+            click("#statsBtn")
+            click("#statsPractice")
             for i in range(5):
                 _, n = problem(page)
                 click(f'.practice-choice:text-is("{n}")')
@@ -159,9 +149,18 @@ with chromium() as browser:
                     click(".practice-next")
             assert not saved(page)["planted"] and not saved(page)["harvested"]
             assert not page.locator(".math-advance").count()
-            click(".garden-resume")
+            click("#closePractice")
+            page.locator("#statsDialog[open]").wait_for()
+            page.keyboard.press("Escape")
             assert page.locator("#gardenNext").is_hidden()
             assert saved(page)["level"] == 0 and saved(page)["levelCorrect"] == 5
             assert saved(page)["stars"] == 5
             click("#growBtn")
-            assert saved(page)["planted"] and saved(page)["stars"] == 5
+            assert page.locator('#practiceDialog[data-mode="sow"]').is_visible()
+            assert not saved(page)["planted"]
+            _, n = problem(page)
+            click(f'.practice-choice:text-is("{n}")')
+            click(".garden-resume")
+            page.locator('#growBtn:not([data-step="sow"])').wait_for()
+            assert saved(page)["planted"] and saved(page)["stars"] == 6
+            assert saved(page)["levelCorrect"] == 5 and not saved(page)["harvestAnswered"]

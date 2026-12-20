@@ -444,3 +444,44 @@ body:has(#practiceDialog[open] > .is-task) :is(header, .order, .play-controls, #
   .practice-picture .count-tray.has-tens > svg { width: min(5.1cqi, 17px); height: 18px; }
   .practice-picture .count-groups[data-packed="true"] { width: 92%; }
 }
+
+/* One packed basket per delivery. The five garden stars have their own tally. */
+#practiceDialog[data-mode="market"] .practice-board {
+  background:
+    linear-gradient(180deg, transparent 72%, #b8e66655),
+    radial-gradient(ellipse 120% 90% at 50% 60%, #ffffed 20%, #ffe7bd 84%);
+  box-shadow: inset 0 3px 8px #b162341f, 0 4px 0 #d590568c, 0 8px 14px #855c4238;
+}
+#practiceDialog[data-mode="market"] .practice-board::before {
+  inset: 0 0 auto;
+  width: 100%;
+  height: clamp(5px, 1.35vmin, 14px);
+  background: repeating-linear-gradient(90deg, #ef7557 0 4.55%, #fffdf2 4.55% 9.1%);
+  box-shadow: 0 2px 4px #88371630;
+}
+#practiceDialog[data-mode="market"] .practice-board::after { display: none; }
+.market-crates > span { position: relative; }
+.market-crates svg { display: block; width: 100%; height: 100%; }
+.market-crates .waiting { opacity: .44; filter: saturate(.25); }
+.market-crates .packed svg + svg {
+  position: absolute;
+  left: 20%;
+  top: -12%;
+  width: 61%;
+  height: 61%;
+  filter: drop-shadow(0 1px 1px #7e441e55);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .market-crates .packed:not(:has(+ .packed)) svg + svg { animation: pop-in .27s ease-out; }
+}
+#practiceDialog .practice-work:has(.garden-resume) .practice-feedback {
+  display: flex;
+  gap: .45em;
+  align-items: center;
+  justify-content: center;
+  color: #166952;
+  margin: 0 0 var(--spacing);
+}
+@media (min-aspect-ratio: 11/10) {
+  #practiceDialog .practice-work:has(.garden-resume) .practice-feedback { flex-direction: column; }
+}

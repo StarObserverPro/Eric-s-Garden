@@ -16,6 +16,10 @@
       <div id="loading">小菜园正在发芽…</div>
     </main>
     <header>
+      <button id="toAtlas" class="bubble" aria-label="回到农场全景">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 7 11 3 21 7 30 3V25L21 29 11 25 2 29Z" fill="#8bd271" stroke="#387e53" stroke-linejoin="round" stroke-width="2"/><path d="M11 4 21 8V28L11 24Z" fill="#ffe198"/><path d="M4 21q9-2 11-8t13 0" fill="none" stroke="#fff" stroke-width="3"/><circle cx="22" cy="10" r="6" fill="#eb6842"/><circle cx="22" cy="10" r="2.7" fill="#fff"/></svg>
+        全景
+      </button>
       <h1 aria-label="Eric 的秘密菜园">
         <span class="word"><i>E</i><i>r</i><i>i</i><i>c</i></span
         ><span class="title">的秘密菜园</span>
@@ -38,13 +42,9 @@
       <div class="goal"><span>收菜目标</span><strong id="progress"></strong></div>
       <div class="bar"><div id="fill"></div></div>
       <div id="orderList"></div>
+      <div id="farmCount" aria-label="本关答对题数"><span data-icon="reward-star"></span><b id="farmTally">0/5</b></div>
     </section>
     <div class="play-controls">
-      <button id="practiceBtn">
-        <span class="math-note">数学闯关</span>
-        <span class="sign-stars" aria-hidden="true"></span>
-        <b></b><span class="go"><span>去答题</span> <i>›</i></span>
-      </button>
       <div id="guide"><span id="message" role="status"></span>
         <button id="gardenNext" hidden></button>
       </div>
@@ -82,9 +82,9 @@
       <form method="dialog">
         <button class="bubble" aria-label="关闭设置">×</button>
         <h2>我的菜园</h2>
-        <p>一共 40 关，每 10 关换一档难度。每关收齐果蔬，答对 5 题，其中至少 1 题要在收齐后完成。每答对 1 题得 1 颗星。</p>
+        <p>种菜共 40 关，播种、长大和采收时会遇到数学题。每关收齐果蔬，答对 5 题，其中至少 1 题要在收齐后完成。全景里的各处进度分开保存，星星一起攒。</p>
         <p id="weather"></p>
-        <button id="showRoute" type="button">看看菜园地图</button>
+        <button id="showRoute" type="button">查看种菜路线</button>
         <p>拖动草地转一转，双指或滚轮拉近看。选好水壶，沿着菜苗划过去，就能一口气浇好几块地。</p>
         <label><input id="silent" type="checkbox" /> 开启音效</label>
         <label><input id="simple" type="checkbox" /> 使用兼容画面</label>
@@ -93,7 +93,7 @@
           <summary>菜园日记</summary>
           <ul id="journal"></ul>
         </details>
-        <button type="button" id="resetBtn">重新开始</button>
+        <button type="button" id="resetBtn">重置全部进度</button>
       </form>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

@@ -42,7 +42,7 @@ function isCalculation(value: unknown): value is Fact {
   return true;
 }
 
-function isFact(value: unknown): value is Fact {
+export function isFact(value: unknown): value is Fact {
   if (!isCalculation(value)) return false;
   const { a, op, b, first } = value;
   if (first === undefined) return true;
@@ -65,7 +65,7 @@ export function loadBook(storage: StorageLike): PracticeBook {
     if (Array.isArray(data.credited)) {
       const seen = new Set<string>();
       for (const key of data.credited) {
-        if (typeof key !== "string" || !/^(?:table-\d{1,2}-(?:target|collected)|share-\d{1,2}|pick-[1-9]\d?-(?:[1-9]|1[01])|grow-[1-9]\d?-[1-3])$/.test(key)) continue;
+        if (typeof key !== "string" || !/^(?:table-\d{1,2}-(?:target|collected)|share-\d{1,2}|sow-\d{1,2}|pick-\d{1,2}-(?:[1-9]|1[01])|grow-\d{1,2}-[1-3])$/.test(key)) continue;
         const parts = key.split("-");
         const level = Number(parts[1]);
         if (level >= JOURNEY_LENGTH || (data.journeySize === undefined && level >= 20)) continue;
