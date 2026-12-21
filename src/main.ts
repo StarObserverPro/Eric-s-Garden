@@ -540,9 +540,9 @@ function setPlace(id: Place | "atlas") {
   runtime.setActive(id==="garden");
   try { sessionStorage.setItem(activeKey,id==="market" ? "atlas" : id); } catch { /* No tab restoration. */ }
 }
-function overview() {
+function overview(visit?:Place) {
   setPlace("atlas");
-  atlas.show(state,mapData);
+  atlas.show(state,mapData,visit);
   if (Object.values(mapData.seen).some(Boolean)) saveAtlas(localStorage,mapData);
 }
 function enter(place:Place, reloaded=false) {
@@ -559,7 +559,7 @@ function enter(place:Place, reloaded=false) {
     practice.market(overview);
   } else workshop.open(place,reloaded);
 }
-el("toAtlas").onclick=overview;
+el("toAtlas").onclick=()=>overview();
 let last="";
 try { last=sessionStorage.getItem(activeKey) ?? ""; } catch { /* start in the overview */ }
 update();

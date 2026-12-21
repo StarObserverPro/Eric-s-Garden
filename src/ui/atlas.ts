@@ -29,7 +29,7 @@ export function mountAtlas(enter: (place: Place) => void) {
   document.body.append(root);
   root.querySelector(".atlas-hud")!.prepend(document.querySelector("h1")!.cloneNode(true));
   const news = root.querySelector<HTMLOutputElement>(".atlas-new")!;
-  let newsTimer=0, progress:MapProgress;
+  let newsTimer=0, progress:MapProgress, visit:Place|undefined;
   const bank = root.querySelector(".atlas-bank")!;
   bank.prepend(hudArtImage("reward-star"));
   const world = root.querySelector<HTMLElement>(".atlas-land")!;
@@ -125,11 +125,11 @@ export function mountAtlas(enter: (place: Place) => void) {
       links[i]!.style.top = y+"px";
     });
     if (!busy) {
-      const snapshot={...progress};
+      const snapshot={...progress}, inspect=scene?undefined:visit;
       if(scene) for(const z of places) snapshot[z]={...progress[z],previous:progress[z].count};
       scene = mountDiorama(stage, async () => {
         const { makeAtlasModel } = await import("../render/atlas-model");
-        return makeAtlasModel(sites,links,focusPlace,snapshot);
+        return makeAtlasModel(sites,links,focusPlace,snapshot,inspect);
       });
     }
     reset(false);
@@ -208,7 +208,8 @@ export function mountAtlas(enter: (place: Place) => void) {
   new ResizeObserver(resize).observe(root);
   return {
     hide() { root.hidden = true; scene?.dispose(); scene=undefined; pointers.clear(); },
-    show(garden:GameState, data:AtlasSave) {
+    show(garden:GameState, data:AtlasSave, inspect?:Place) {
+      visit=inspect;
       root.hidden = false;
       bank.querySelector("b")!.textContent = String(garden.stars);
       progress = mapProgress(garden,data);

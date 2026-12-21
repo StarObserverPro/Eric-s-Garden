@@ -7,7 +7,7 @@ import type { DioramaModel } from "./diorama";
 import type { Place, MapProgress } from "../game/farm-map";
 
 export interface Site { id:Place; x:number; z:number }
-export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(id:Place)=>void, progress?:MapProgress):DioramaModel {
+export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(id:Place)=>void, progress?:MapProgress, visit?:Place):DioramaModel {
   const group = makeAtlasLand(points,1);
   const landmarks = points.map(({id,x,z})=>{
     const figure = ["garden","market","nursery","field","fence"].includes(id)
@@ -32,6 +32,7 @@ export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(i
   const attention = points.map(()=>0);
   let active = -1, last = 0;
   return {
+    reveal:points.find(p=>p.id===visit),
     mapScale: (a,e,w,h) => mapScale(points,a,e,w,h,tagWidth,tagHeight),
     group, width:2*maxX+5.65, depth:2*maxZ+4.25, height:2.7,
     centerY:.11, elevation:maxZ>maxX ? 53 : 46,

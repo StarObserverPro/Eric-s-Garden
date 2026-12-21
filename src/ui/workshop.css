@@ -256,3 +256,4 @@
   .pick-head small {margin-left:0; font-size:14px;}
   #geoPicker {padding:.7em .75em 1em;}
 }
+#geoPicker [inert] {opacity:.56;}

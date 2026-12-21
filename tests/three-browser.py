@@ -184,8 +184,10 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         page.locator("#geoNext").wait_for()
         click('[aria-label="从上往下看"]')
         assert page.locator(".sb-controls output").inner_text() == "东"
-        click("#geoBack")
+        click("#geoVisit")
+        scene("#atlas")
         assert page.locator('[data-place="water"] i').inner_text() == "1/45"
+        click('[aria-label="回到全景"]')
         b = enter("barn")
         click('[aria-label="从上往下看"]')
         page.mouse.click(b["x"] + b["width"]*.5, b["y"] + (b["height"]-42)*.5)

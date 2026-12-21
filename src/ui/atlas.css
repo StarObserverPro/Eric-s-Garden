@@ -105,7 +105,12 @@ body > header h1 { position: absolute; left: 50%; transform: translateX(-50%) ro
   width:auto; height:auto; min-height:38px; pointer-events:auto;
   justify-content:center; transform:translate(-50%,-50%);
 }
-.atlas-window[data-engine=three] .atlas-pin>i:not(:empty) { right:-.62em; top:-.9em; }
+.atlas-window[data-engine=three] .atlas-pin>i:not(:empty) { right:-.62em; top:-.65em; }
+@media(min-height:710px) and (max-aspect-ratio:.76) {
+  .atlas-window[data-engine=three] .atlas-pin>i:not(:empty) {
+    top:calc(100% + 3px); right:50%; transform:translateX(50%);
+  }
+}
 #atlas .map-turn { font:700 clamp(19px,2.7dvh,28px)/1 Arial,sans-serif; padding:0; min-width:1.85em; height:1.8em; }
 @media(max-width:540px),(max-height:470px) {
   #atlas:has(.atlas-window[data-engine=three]) .map-controls span {display:none;}

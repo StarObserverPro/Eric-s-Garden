@@ -21,7 +21,7 @@ function getJob(zone:Zone,level:number,step:number): Job {
   }
 }
 
-export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void, exit:()=>void) {
+export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void, exit:(visit?:Zone)=>void) {
   const panel=document.createElement("section");
   panel.id="workshop"; panel.hidden=true;
   panel.setAttribute("aria-labelledby","geoTitle");
@@ -29,11 +29,11 @@ export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void,
   const byId=<T extends HTMLElement=HTMLElement>(id:string)=>panel.querySelector<T>("#"+id)!;
   let zone:Zone;
   function silence(){ window.speechSynthesis?.cancel(); }
-  function back(){
+  function back(visit?:Zone){
     silence();
     panel.hidden=true;
     panel.replaceChildren();
-    exit();
+    exit(visit);
   }
   function render(reset=false,refresh=false) {
     silence();
@@ -87,6 +87,7 @@ export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void,
           <div class="work-aux">
             <button id="geoSpeak" class="cream">听题</button>
             <button id="geoHint" class="cream">提示</button>
+            <button id="geoFresh" class="cream" hidden>换题</button>
             <button id="geoReset" class="cream">重做</button>
             <button id="geoVisit" class="cream" hidden>回去看</button>
           </div>
@@ -102,7 +103,8 @@ export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void,
     byId("geoSpeak").prepend(hudArtImage("utility-speak"));
     byId("geoHint").prepend(hudArtImage("learning-hint"));
     fillPrompt(byId("geoPrompt"),job.prompt);
-    byId("geoBack").onclick=byId("geoVisit").onclick=back;
+    byId("geoBack").onclick=()=>back();
+    byId("geoVisit").onclick=()=>back(zone);
     const board=byId("geoBoard"), notice=byId("geoNotice");
     const number=byId<HTMLInputElement>("geoNumber");
     const check=byId("geoCheck"), next=byId("geoNext");
@@ -208,9 +210,19 @@ export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void,
     byId("geoCancel").onclick=()=>{confirmMode(false); byId("geoRestart").focus();};
     stages();
     function say(s:string,mode="") { notice.textContent=s; notice.dataset.status=mode; }
-    function changed() {
-      if (!solved) { say(""); persist(); }
+    function editTools() {
+      const fresh=!solved && untouched(topic,job);
+      byId("geoFresh").hidden=!fresh;
+      byId("geoReset").hidden=fresh;
     }
+    function changed() {
+      if (!solved) { say(""); editTools(); persist(); }
+    }
+    editTools();
+    byId("geoFresh").onclick=()=>{
+      if (changeCard(topic)) go(pos);
+      else say("试试在选关里整关换题。");
+    };
     if (job.grid) fieldBoard(board,zone,job.grid,draft,changed,say);
     else renderSpaceBoard(board,job,draft,changed);
     if (number) {
@@ -235,6 +247,7 @@ export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void,
     };
     function success(earned:boolean) {
       solved=true;
+      editTools();
       // A finished build can still be inspected from every angle.
       board.dataset.locked="true";
       board.querySelectorAll<HTMLElement>(".geo-grid,.piece-controls,.sb-controls,.sb-editor,.sb-dial,.sb-model")
@@ -247,7 +260,7 @@ export function mountWorkshop(data:AtlasSave, persist:()=>void, credit:()=>void,
       next.hidden=false;
       const i=nextTask(topic,topic.cleared);
       next.textContent=i<0 ? "回全景" : Math.floor(i/STEPS)!==level ? `去第 ${Math.floor(i/STEPS)+1} 关` : Math.floor(i/GROUP)!==Math.floor(pos/GROUP)?"下一组":"下一题";
-      next.onclick=()=>i<0 ? back() : go(i);
+      next.onclick=()=>i<0 ? back(zone) : go(i);
       const result={field:"菜田长大了",fence:"围栏又长了一截",flowers:"花坛更漂亮了",road:"小路往前铺了一步",
         water:"水渠修好了一步",share:"分好一块地",barn:"仓库更满了",nursery:"花苗长大了"}[zone];
       say(earned ? (i<0?"全部建好了！":result+"！")+" +1 ★" : "做对了！这一步已建好。","pass");
