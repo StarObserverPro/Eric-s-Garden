@@ -138,3 +138,28 @@ body > header h1 { position: absolute; left: 50%; transform: translateX(-50%) ro
   .atlas-window[data-engine=three] .atlas-pin>span {padding:.22em .38em;}
   .atlas-window[data-engine=three] .atlas-pin>i:not(:empty) {font-size:11px;top:-.65em;right:-.37em;}
 }
+
+/* A separate segment for each level, including levels tackled out of order. */
+.atlas-pin > span {position:relative;}
+.atlas-bars {
+  position:absolute; left:8%; right:8%; top:100%; display:flex; gap:2px;
+  padding:2px 3px; background:#fff9df; border-radius:6px; box-shadow:0 2px #90602c60;
+}
+.atlas-bars em {
+  flex:1; height:clamp(3px,.21em,6px); border-radius:1em;
+  background:linear-gradient(to right,#169256 var(--filled),#dcc597 var(--filled));
+}
+.atlas-hud:has(.atlas-new:not([hidden])) h1 {display:none;}
+.atlas-new {
+  background:#fff6cc; color:#15583e; line-height:1.15; padding:.44em .8em;
+  border:3px solid ivory; border-radius:1.5em; box-shadow:0 .2em #c5974e;
+  font-size:clamp(15px,min(4.5vw,3.2dvh),29px);
+}
+.atlas-pin.grown>span {
+  background:linear-gradient(#fffcc6,#ffdc68);
+  box-shadow:0 .18em #ba7028,0 0 0 .26em #ffd458ad,0 0 1.4em .6em #fffac7b9;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .atlas-pin.grown>i {animation:atlas-arrival .46s .2s ease-out both;}
+  @keyframes atlas-arrival { 0% {scale:.5;} 70% {scale:1.15;} 100% {scale:1;} }
+}

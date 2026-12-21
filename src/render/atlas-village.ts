@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Place } from "../game/farm-map";
+import type { Place, LandmarkProgress } from "../game/farm-map";
 import { ClayBatch, TAU, type Point } from "./clay-batch";
 
 const custard = 0xffedc3, wood = 0xb46433, bark = 0x874639, oak = 0xffbb64;
@@ -32,7 +32,68 @@ function curl(p: ClayBatch, points: Point[], radius: number, color: number, step
   }
 }
 
+// A set of nine jobs adds a section to each model. Keep all settled
+// pieces in one mesh, and animate just the new vertex spans on return.
+// Unlike a scaled-down whole building, this leaves earlier work in place.
+type Span = { step:number; start:number; end:number; x:number; y:number; z:number };
 class Village {
+  readonly works = new ClayBatch();
+  private readonly spans = new Map<ClayBatch,Span[]>();
+  private readonly arrivals:((elapsed:number)=>void)[] = [];
+  readonly done:number;
+  readonly prior:number;
+  constructor(progress?:LandmarkProgress) {
+    const parts = (n:number)=>clamp(Math.floor(45*n/Math.max(1,progress?.total ?? 45)),0,45);
+    this.done = parts(progress?.count ?? 45);
+    this.prior = Math.min(this.done,parts(progress?.previous ?? this.done));
+  }
+  fraction(step:number,elapsed:number) {
+    if(step>this.done) return 0;
+    if(step<=this.prior) return 1;
+    const delay=.61*(step-this.prior-1)/Math.max(1,this.done-this.prior-1);
+    return smoothstep(elapsed,delay,delay+.48);
+  }
+  add(step:number, build:(p:ClayBatch)=>void, batch=this.works) {
+    if(step>this.done) return;
+    const start=batch.xyz.length;
+    build(batch);
+    if(step<=this.prior) return;
+    let x0=Infinity,x1=-Infinity,y=Infinity,z0=Infinity,z1=-Infinity;
+    const end=batch.xyz.length;
+    for(let i=start;i<end;i+=3) {
+      x0=Math.min(x0,batch.xyz[i]!);x1=Math.max(x1,batch.xyz[i]!);
+      z0=Math.min(z0,batch.xyz[i+2]!);z1=Math.max(z1,batch.xyz[i+2]!);
+      y=Math.min(y,batch.xyz[i+1]!);
+    }
+    const spans=this.spans.get(batch) ?? [];
+    spans.push({step,start,end,x:(x0+x1)/2,y,z:(z0+z1)/2});
+    this.spans.set(batch,spans);
+  }
+  pack(batch:ClayBatch,name:string) {
+    const mesh=batch.mesh(this.group,this.mat,name,false), pending=this.spans.get(batch);
+    if(!pending) return mesh;
+    const pos=mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const settled=(pos.array as Float32Array).slice();
+    mesh.geometry.computeBoundingSphere();
+    pos.setUsage(THREE.DynamicDrawUsage);
+    let previous=-1;
+    this.arrivals.push(elapsed=>{
+      if(previous===elapsed || (previous>=1.09 && elapsed>=1.09)) return;
+      previous=elapsed;
+      for(const {step,start,end,x,y,z} of pending) {
+        const u=this.fraction(step,elapsed), pulse=sin(Math.PI*u);
+        // A small overreach at the crest, then settle back onto the base.
+        const wide=u+.19*pulse, high=u+.33*pulse;
+        for(let i=start;i<end;i+=3) {
+          pos.array[i]=x+(settled[i]!-x)*wide;
+          pos.array[i+1]=y+(settled[i+1]!-y)*high;
+          pos.array[i+2]=z+(settled[i+2]!-z)*wide;
+        }
+      }
+      pos.needsUpdate=true;
+    });
+    return mesh;
+  }
   group = new THREE.Group();
   mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .79 });
   // Opaque stationary clay shares one draw call, leaving moving parts separate.
@@ -45,6 +106,16 @@ class Village {
   }
   finish(id: Place) {
     this.fixed.mesh(this.group, this.mat, id + " scenery");
+    if(this.works.indices.length) this.pack(this.works,id+" additions");
+    this.spans.clear();
+    // BufferAttributes own copies. The tick closures only need progress.
+    for (const batch of [this.works, this.fixed])
+      batch.indices.length = batch.xyz.length = batch.uv.length = batch.rgb.length = 0;
+    const idle = this.group.userData.tick;
+    this.group.userData.tick=(t:number,attention=0,elapsed=Infinity)=>{
+      for(const update of this.arrivals) update(elapsed);
+      idle?.(t,attention,elapsed);
+    };
     const positions: number[] = [], colors: number[] = [], indices: number[] = [];
     for (const [x, z, rx, rz] of this.shadows) {
       const start = positions.length / 3;
@@ -145,21 +216,52 @@ function flowers(v: Village) {
     const a = TAU * i / 22;
     bed.ball([1.32 * sin(a), .215, 1.32 * cos(a)], [.31, .237, .33],
       i % 3 ? 0x419b52 : 0x72bf3b, [0, a, .13], 9);
-    if (!(i % 2)) bloom(bed, [1.36 * sin(a), .43, 1.36 * cos(a)], .156, i % 4 ? custard : 0xf764a1, lemon, 5, 6);
   }
-  for (let n = -2; n <= 2; n++) {
-    const k = Math.abs(n), x = n * .697, y = 1.85 - k * .46, z = [-.48, -.08, .36][k]!;
-    curl(bed, [[x * .63, .34, z], [x * .8, .66, z - .05], [x, y, z]], .06, darkLeaf, 7);
-    for (const s of sides) {
-      bed.ball([x * .78 + .19 * s, .67 + .05 * s, z + .07], [.16, .365, .158], s > 0 ? leaf : 0x53b747,
-        [.42, 0, -s * .89]);
+  // The first new flower towers above the seedlings. Successive bunches
+  // spread out in pairs. Each group fills four gaps in the outside garland.
+  const tall = [0,-1,1,-2,2];
+  for (let j=0;j<5;j++) {
+    const n=tall[j]!, k=Math.abs(n), x=n*.697, y=1.85-k*.46, z=[-.48,-.08,.36][k]!;
+    const first=j*9+1;
+    // The last side daisies hide the bed behind them in the frontal view.
+    // Trail seven matching flower heads over the front of the hedge.
+    if (j===4) for (let k=0;k<7;k++) {
+      const a=(k-3)*.252;
+      v.add(first+2+k,p=>bloom(p,[1.581*sin(a),.291,1.581*cos(a)],.163,
+        k%2 ? 0xff78bb : 0xffd65c,lemon,6,6));
     }
-    bloom(bed, [x, y, z], .611 - .104 * k, [0xffbd17, 0xff599c, 0xb580ee][k]!, k ? lemon : 0xa44532, k ? 7 : 10, 10);
-  }
-  for (let i = -2; i <= 2; i++) {
-    const x = i * .41, z = .678 - i * i * .065;
-    bed.ball([x, .5, z], [.293, .22, .31], i % 2 ? leaf : darkLeaf);
-    bloom(bed, [x, .743, z], .236, i % 2 ? 0xff6664 : custard, lemon, 6, 7);
+    // Leave a little green rosette on the soil under each future stem.
+    for(const s of sides) bed.ball([x*.62+.125*s,.491,z],[.211,.091,.092],
+      s>0 ? leaf:darkLeaf,[.18,.46,s*.34]);
+    v.add(first,p=>{
+      curl(p,[[x*.63,.34,z],[x*.8,.66,z-.05],[x,y,z]],.06,darkLeaf,7);
+      for(const s of sides) p.ball([x*.78+.19*s,.67+.05*s,z+.07],[.16,.365,.158],
+        s>0 ? leaf : 0x53b747,[.42,0,-s*.89]);
+      bloom(p,[x,y,z],.611-.104*k,[0xffbd17,0xff599c,0xb580ee][k]!,k?lemon:0xa44532,k?7:10,10);
+    });
+    const fx=n*.411, fz=.729-n*n*.052;
+    v.add(first+1,p=>{
+      p.ball([fx,.49,fz],[.273,.195,.276],n%2 ? leaf:darkLeaf);
+      bloom(p,[fx,.692,fz],.215,n%2?0xff6664:custard,lemon,6,7);
+    });
+    for (let i=0;i<4;i++) {
+      const index = 4*j+i;
+      const a = (index%2 ? -1:1) * (Math.floor(index/2)+.5) * .154;
+      v.add(first+2+i*2,p=>bloom(p,[1.386*sin(a),.459,1.386*cos(a)],.119,
+        [0xffd249,0xff649c,custard,0xebb9ff][index%4]!,lemon,5,6));
+    }
+    // Raise a second ring behind the hedge. Smaller buds have their own
+    // leaves and stalk, including when seen from the back of the map.
+    for(let i=0;i<3;i++) {
+      const a=(i===1 ? -1 : 1)*(j+.5)*.229;
+      const bx=i===2 ? n*.32 : 1.065*sin(a), bz=i===2 ? .173 : 1.079*cos(a);
+      const by=i===2 ? .836-.036*k : .513+.025*sin(5*a);
+      v.add(first+3+i*2,p=>{
+        p.ball([bx,(.356+by)/2,bz],[.063,(by-.337)/2,.058],darkLeaf,undefined,6);
+        p.ball([bx+.074,.451,bz],[.132,.064,.068],leaf,[.31,a,.4],6);
+        bloom(p,[bx,by,bz],i===2 ? .158 : .119,i===1?0xff7b31:0xffd7de,lemon,5,5);
+      });
+    }
   }
   const body = new ClayBatch();
   body.ball([0, .024, -.02], [.043, .048, .202], 0x533852);
@@ -175,12 +277,14 @@ function flowers(v: Village) {
   });
   // Rest on each pink daisy, then fly across the center bloom. The
   // mirrored wing roots stay on the thorax during both folds and flaps.
-  v.group.userData.tick = (t: number, attention = 0) => {
+  v.group.userData.tick = (t: number, attention = 0, arrival=Infinity) => {
     const a = TAU * t / 7.6;
     const x = 1 - 2 * smoothstep(-cos(a), -.8, .8);
     const arc = 1 - x * x, flight = arc + attention * (1 - arc);
     const flap = sin(TAU * 3.5 * t);
-    butterfly.position.set(.697 * x, 1.558 + .54 * arc + (.23 - .112 * arc) * attention + .041 * flight * flap,
+    const perch = v.fraction(x<0?10:19,arrival);
+    const resting = 1.558 - .721*(1-perch)*(1-arc);
+    butterfly.position.set(.697 * x, resting + .54 * arc + (.23 - .112 * arc) * attention + .041 * flight * flap,
       .053 + .277 * arc + .19 * attention);
     butterfly.rotation.set(.67 - .47 * flight, sin(a) * arc, -.12 * x * flight);
     const fold = .22 + .21 * flight + (.06 + .45 * flight) * flap;
@@ -206,28 +310,48 @@ function road(v: Village) {
     }
   }
   // Bend a single thick slab and its stone courses along the same arch.
-  // The crown and the soffit have different curvatures, so both feet
-  // disappear into the banks while the water stays clear of the center.
-  bridge.pad([0, 0, 0], [2.62, .29, 1.086], .084, 0x8f625d);
-  for (let i = -4; i <= 4; i++) {
-    for (const s of sides) {
-      bridge.pad([i * .288, .137, s * .265], [.293, .139, .533], .052, (i + s) % 2 ? 0xffdfab : 0xf2be85);
+  // Multiple samples along the rolled edge keep the underside clear
+  // of the stream while both feet settle into the banks.
+  bridge.pad([0, 0, 0], [2.62, .29, 1.086], .084, 0x93645c, undefined, true);
+  const height = (x:number) => .59-.313*x*x;
+  const arch=(p:ClayBatch,first=0)=>{
+    for(let i=first;i<p.xyz.length;i+=3) p.xyz[i+1]=p.xyz[i+1]!+height(p.xyz[i]!);
+  };
+  arch(bridge);
+  // Work from bank to bank. A run of rail can only be fitted after
+  // both its posts stand, and every paver follows the arch below it.
+  const path:number[]=[];
+  let step=0;
+  for(let i=-4;i<=4;i++) {
+    const x=i*.288;
+    path.push(step+1);
+    for(const j of [0,1,-1]) {
+      v.add(++step,p=>{
+        const start=p.xyz.length;
+        p.pad([x,.157,j*.35],[.286,.117,.345],.047,
+          j===0 ? (i%2?0xffde93:0xffedc3) : (i%2?0xf2ab76:0xffce98));
+        arch(p,start);
+      });
     }
-  }
-  const height = (x: number) => .59 - .313 * x * x;
-  for (let i = 0; i < bridge.xyz.length; i += 3) bridge.xyz[i + 1] = bridge.xyz[i + 1]! + height(bridge.xyz[i]!);
-  for (const s of sides) {
-    const at = (x: number, h: number): Point => [x, h + height(x), s * .557];
-    for (let k = -2; k <= 2; k++) {
-      const x = k * .583;
-      bridge.pad(at(x, .391), [.124, .81, .143], .047, 0xdb3f32);
-      bridge.ball(at(x, .795), [.096, .093, .097], lemon, [0, 0, 0], 9);
-      bridge.pad(at(x, .145), [.165, .162, .166], .036, 0x9d3e29);
-    }
-    for (const h of [.388, .682]) {
-      curl(bridge, [-1.165, -.8, -.39, 0, .39, .8, 1.165].map(x => at(x, h)), h > .5 ? .074 : .045,
-        h > .5 ? 0xf35539 : 0xe77a2f, 22);
-    }
+    if(i%2) continue;
+    const foot=i*.2915;
+    for(const s of sides) v.add(++step,p=>{
+      const at=(h:number):Point=>[foot,height(foot)+h,s*.557];
+      p.pad(at(.391),[.124,.81,.143],.047,0xdb3f32);
+      p.ball(at(.795),[.096,.093,.097],lemon,[0,0,0],9);
+      p.pad(at(.145),[.165,.162,.166],.036,0x9d3e29);
+    });
+    if(i===-4) continue;
+    for(const s of sides) v.add(++step,p=>{
+      for(const h of [.388,.682]) {
+        const span:Point[]=[];
+        for(let j=0;j<=5;j++) {
+          const u=foot-.583*(1-j/5);
+          span.push([u,height(u)+h,s*.557]);
+        }
+        curl(p,span,h>.5?.074:.045,h>.5?0xf35539:0xe77a2f,8);
+      }
+    });
   }
   bank.mesh(v.group, v.mat, "Pebble stream and turning flagstones", false);
   v.tree(-1.114, -.993, 1.696);
@@ -248,10 +372,13 @@ function road(v: Village) {
     duck.ball([.144 * s, .579, .262], [.041, .048, .041], 0x472838);
   }
   const duckling = duck.mesh(v.group, v.mat, "Duckling crossing the bridge", false);
-  v.group.userData.tick = (t: number, attention = 0) => {
+  // The resting pose should leave the freshly laid central stones visible,
+  // including on a still map where the duck will never hop out of the way.
+  const phase = v.done >= path[3]! && v.done < path[6]! ? 4.43 : 1.96;
+  v.group.userData.tick = (t: number, attention = 0, arrival=Infinity) => {
     // Three hops up, look over the parapet, three hops down, turn around.
     // Keep the feet on the stone tangent and carry the turn through zero.
-    const cycle = (t + 1.96) % 9.6, leg = cycle % 4.8, dir = cycle < 4.8 ? 1 : -1;
+    const cycle = (t + phase) % 9.6, leg = cycle % 4.8, dir = cycle < 4.8 ? 1 : -1;
     const stride = clamp(leg / .52, 0, 3) + clamp((leg - 2.4) / .52, 0, 3);
     const step = Math.floor(stride), p = stride - step;
     const x = dir * .384 * (step - 3 + smoothstep(p, 0, 1));
@@ -260,7 +387,9 @@ function road(v: Village) {
     const turn = smoothstep(leg, 0, .32) - smoothstep(leg, 4.09, 4.62);
     const look = pause + attention * (1 - pause);
     const lift = (.19 + attention * .09) * hop;
-    duckling.position.set(x, .209 + height(x) + lift, -.042 * pause + .022 * attention);
+    const underfoot = path[Math.round(x/.288)+4]!;
+    const landing = .145 + .071*v.fraction(underfoot,arrival);
+    duckling.position.set(x, landing + height(x) + lift, -.042 * pause + .022 * attention);
     duckling.rotation.set(.11 * pause - .19 * attention,
       dir * TAU / 4 * turn * (1 - look), Math.atan(-.626 * x) * (1 - .86 * hop), "ZXY");
     duckling.scale.y = 1 + .08 * hop + .13 * attention;
@@ -362,10 +491,40 @@ function water(v: Village) {
     bubbles.rotation.y = .67 * sin(7 * age);
     bubbles.scale.setScalar(.001 + size * (.84 + .38 * attention + .46 * age));
   };
-  v.tuft(-1.38, .234, .36);
-  v.tuft(-.865, .832, .308, custard);
-  v.tuft(1.15, -.733, .39, lemon);
-  v.tuft(.48, 1.372, .263);
+  // The two banks are fed in turn. First darken the little furrow
+  // and fill its end with water, then grow leaves and a bright fruit.
+  const patches:Point[]=[];
+  for(let row=0;row<3;row++) for(let col=0;col<3;col++) {
+    patches.push([-.415-col*.367+.137*row,0,.425+row*.351]);
+  }
+  for(let row=0;row<2;row++) for(let col=0;col<3;col++) {
+    if (row===1 && col===0) patches.push([-1.431,0,.768]);
+    else patches.push([.546+col*.371-.054*row,0,-.693-row*.361]);
+  }
+  patches.forEach(([cx,,cz],i)=>{
+    const order=i<6 ? 2*i : i<9 ? 6+i : 2*(i-9)+1;
+    const first=order*3+1;
+    const color=[0xff6346,0xffce3a,0xff89bd][i%3]!;
+    v.add(first,p=>{
+      p.pad([cx,.043,cz],[.357,.119,.322],.095,0xb76839);
+      p.pad([cx,.09,cz],[.349,.053,.102],.04,0x49c4ec);
+      p.ball([cx-.081,.117,cz],[.055,.011,.019],0xc4ffff,undefined,6);
+    });
+    v.add(first+1,p=>{
+      p.ball([cx,.154,cz],[.033,.098,.032],darkLeaf,undefined,6);
+      for(const s of sides) p.ball([cx+s*.083,.196,cz],[.106,.046,.085],
+        s>0?leaf:darkLeaf,[0,.19*s,.61*s],7);
+    });
+    v.add(first+2,p=>{
+      const cy=.322+.031*sin(i);
+      p.ball([cx,cy,cz],[.133,.141,.13],color,undefined,9);
+      p.ball([cx-.046,cy+.103,cz+.062],[.029,.027,.033],custard,undefined,6);
+      p.ball([cx,cy+.136,cz],[.027,.047,.023],darkLeaf,[0,0,.24],6);
+    });
+  });
+  v.tuft(-1.43, .163, .311);
+  v.tuft(1.482, -.456, .255, lemon);
+  v.tuft(.404, 1.375, .244);
 }
 
 function share(v: Village) {
@@ -384,23 +543,39 @@ function share(v: Village) {
         const x = s * .758 + (k - .5) * .651;
         const produce = crops[s < 0 ? 0 : j < 2 ? 1 : 2]!;
         border.ball([x, .296, z], [.255, .026, .198], 0x713e25);
+        // A pair straddles the divider. Every eighth addition ties one
+        // more pennant to the cord, leaving the fractions easy to see.
+        const pair=((3-j)*2+k)*5;
+        const slot=(n:number)=>pair+n+Math.floor((pair+n-1)/8);
+        produce.ball([x,.325,z],[.064,.053,.052],0x80b739,undefined,6);
+        v.add(slot(s<0 ? 1 : 2),p=>{
+          for(const d of sides) p.ball([x+d*.143,.379,z+.026*d],[.158,.06,.094],
+            d>0 ? leaf : darkLeaf,[.27,.13,d*.38],8);
+        },produce);
         if (s < 0) {
-          for (let b = 0; b < 6; b++) {
-            const a = b * TAU / 6 + .2 * j;
-            produce.ball([x + .099 * sin(a), .475, z + .099 * cos(a)], [.126, .217, .151],
-              b % 2 ? 0xff9220 : 0xffab21, [0, a, 0], 7);
-          }
-          produce.ball([x, .69, z], [.051, .093, .056], darkLeaf, [0, 0, .32]);
-          produce.ball([x + .103, .726, z], [.124, .04, .08], leaf, [0, .15, .21]);
+          v.add(slot(3),p=>{
+            for (let b = 0; b < 6; b++) {
+              const a = b * TAU / 6 + .2 * j;
+              p.ball([x + .099 * sin(a), .475, z + .099 * cos(a)], [.126, .217, .151],
+                b % 2 ? 0xff9220 : 0xffab21, [0, a, 0], 7);
+            }
+            p.ball([x, .69, z], [.051, .093, .056], darkLeaf, [0, 0, .32]);
+          },produce);
+          v.add(slot(5),p=>{
+            p.ball([x+.114,.738,z],[.153,.048,.089],leaf,[0,.15,.21]);
+            p.ball([x-.092,.742,z],[.129,.043,.092],darkLeaf,[0,-.45,-.3]);
+          },produce);
         } else {
-          const purple = j < 2;
-          produce.ball([x, .51, z], [.219, purple ? .3 : .225, .206], purple ? 0x8c49c9 : 0xe6393a,
-            [0, 0, (k - .5) * .491], 11);
-          for (let b = 0; b < 5; b++) {
-            const a = b * TAU / 5;
-            produce.ball([x + .075 * sin(a) - (k - .5) * .117, purple ? .786 : .726, z + .075 * cos(a)],
-              [.055, .047, .117], b % 2 ? leaf : darkLeaf, [.267, a, 0], 6);
-          }
+          v.add(slot(4),p=>{
+            const purple = j < 2;
+            p.ball([x, .51, z], [.219, purple ? .3 : .225, .206], purple ? 0x8c49c9 : 0xe6393a,
+              [0, 0, (k - .5) * .491], 11);
+            for (let b = 0; b < 5; b++) {
+              const a = b * TAU / 5;
+              p.ball([x + .075 * sin(a) - (k - .5) * .117, purple ? .786 : .726, z + .075 * cos(a)],
+                [.055, .047, .117], b % 2 ? leaf : darkLeaf, [.267, a, 0], 6);
+            }
+          },produce);
         }
       }
     }
@@ -411,11 +586,11 @@ function share(v: Village) {
   curl(border, [[-.839, 1.652, -1.09], [0, 1.41, -1.09], [.839, 1.652, -1.09]], .028, custard);
   for (let i = -2; i <= 2; i++) {
     const x = .314 * i, y = 1.43 + .351 * x * x;
-    border.turn([x, y, -1.09], [berry, lemon, 0x51a7e4, lemon, berry][2 + i]!, [[-.328, 0, .73],
-      [-.015, .153, 1], [.008, .136, 1], [.01, 0, .93]], 4, [0, 0, .615 * x]);
+    v.add([36,18,9,27,45][i+2]!,p=>p.turn([x, y, -1.09], [berry, lemon, 0x51a7e4, lemon, berry][2 + i]!,
+      [[-.328, 0, .73],[-.015, .153, 1], [.008, .136, 1], [.01, 0, .93]], 4, [0, 0, .615 * x]));
   }
-  const beds = crops.map((crop, i) => crop.mesh(v.group, v.mat,
-    ["Half of pumpkins", "Quarter of eggplants", "Quarter of tomatoes"][i]!, false));
+  const beds = crops.map((crop,i)=>v.pack(crop,
+    ["Half of pumpkins", "Quarter of eggplants", "Quarter of tomatoes"][i]!));
   v.group.userData.tick = (t: number, attention = 0) => {
     // A half jumps first, answered by two quarters. Pin squash and
     // stretch to the soil so all sixteen planting holes stay put.
@@ -569,17 +744,44 @@ function barn(v: Village) {
   // Leave room between the opening lid, the roof eave and the tree.
   crate(shed, 1.294, 0, .469, .063);
   rabbitCrate(v, 1.313, .491, .479, -.084);
-  crate(shed, 1.084, 0, 1.16, .204);
+  // Five consignments. The first task sets an empty produce box down;
+  // the next eight fill it from the middle out, with one fruit on top.
+  const dock = [
+    [-1.067,.949,-.081,0xf45437],[1.058,1.121,.089,0xffbd21],[-.541,1.128,.024,0x9251d8],
+    [.538,1.029,-.046,0xb6d738],[0,1.301,.041,0xf8799c],
+  ] as const;
+  dock.forEach(([x,z,yaw,color],j)=>{
+    const start=9*j+1;
+    const at=(u:number,h:number,d:number):Point=>[x+u*cos(yaw)+d*sin(yaw),h,z+d*cos(yaw)-u*sin(yaw)];
+    const angle:Point=[0,yaw,0];
+    v.add(start,p=>{
+      p.pad(at(0,.066,0),[.504,.161,.493],.048,wood,angle);
+      p.pad(at(0,.172,0),[.466,.082,.469],.023,0x7c452e,angle);
+      for(const s of sides) {
+        p.pad(at(.228*s,.159,0),[.042,.249,.479],.023,oak,angle);
+        for(const h of [.113,.227])
+          p.pad(at(0,h,.227*s),[.493,.106,.041],.024,h>.2?0xffca7a:0xe8873c,angle);
+        p.ball(at(s*.189,.228,.248),[.022,.026,.013],bark,undefined,5);
+      }
+    });
+    for(let i=0;i<8;i++) v.add(start+1+i,p=>{
+      const angle=i*TAU/6+.221*j;
+      const r=i===0||i===7?0:.142, u=r*cos(angle), d=r*sin(angle);
+      const h=i===7 ? .532 : .318;
+      p.ball(at(u,h,d),[.073,.115,.073],color,[.061,yaw,.063],8);
+      p.ball(at(u-.022,h+.105,d),[.053,.021,.033],j%2?leaf:darkLeaf,[.27,.07,-.39],5);
+    });
+  });
   v.shade(1.18, .8, .786, .936);
   v.tree(1.137, -.799, 1.581);
   v.tuft(-1.41, .486, .386, lemon);
-  v.tuft(-1.124, .937, .284, custard);
+  v.tuft(-1.531, .017, .215, custard);
   v.group.rotation.y = -.273;
   v.group.scale.set(.955, .959, .955);
 }
 
-export function makeSecondLandmark(id: Place): THREE.Group {
-  const village = new Village();
+export function makeSecondLandmark(id: Place, progress?:LandmarkProgress): THREE.Group {
+  const village = new Village(progress);
   village.group.name = id;
   switch (id) {
     case "flowers": flowers(village); break;

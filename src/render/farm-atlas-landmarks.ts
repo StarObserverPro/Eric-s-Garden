@@ -1,12 +1,19 @@
+import type { MapProgress, Place } from "../game/farm-map";
 import { apple, jade, pine, chalk, sun, ruby, blush, grape, blue, type Studio } from "./farm-atlas-clay";
 
 // One model spans roughly 100 units. The road goes through its origin and
 // the name plate starts just below its front edge at y = 23.
-export function landmarks(brush: Studio) {
+export function landmarks(brush: Studio, progress?: MapProgress) {
   const { move, blend, oval, soft, clay, block, path, sprout, blossom, tree } = brush;
   const cream = "#fff4d6", beam = "#834431";
   const soil = () => blend(-7, 15, "#efae6b", "#b76538", "#804131");
 
+  // Convert each place's own work to an independent set of painted pieces.
+  // A completed order is visible even if a route has more jobs than props.
+  function pieces(id: Place, capacity = 45) {
+    const entry = progress?.[id];
+    return entry ? Math.min(capacity, Math.ceil(capacity * entry.count / Math.max(1, entry.total))) : capacity;
+  }
   function bed(x: number, y: number, w: number, h: number) {
     block(x, y + 2, w, h, 4, "#90452c");
     block(x, y, w, h, 4, blend(y, y + h, "#ffc780", "#e7954c", "#ffb864"));
@@ -35,10 +42,18 @@ export function landmarks(brush: Studio) {
     });
     bed(-34, 1, 32, 14);
     bed(2, 1, 32, 14);
+    const grown = pieces("garden", 40);
     for (const side of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
         move(18 * side - 10 + i * 10, i === 1 ? 7 : 5, 1, () => {
           soft(0, 4, 7, 3, "#401e20de");
+          const start = 5 * (i * 2 + Number(side > 0));
+          const phase = Math.min(5, grown - Math.floor(grown / 4) - start);
+          if (phase <= 0) return;
+          if (phase === 1) { clay(0, 3, 3.9, 2.1, sun); return; }
+          if (phase === 2) { sprout(0, 5, .86); return; }
+          if (phase === 3) { sprout(0, 5, 1.1, apple); blossom(0, 0, 3.6, chalk); return; }
+          if (phase === 4) { sprout(0, 3, .94); clay(0, 2, 3.8, 3.7, side === -1 ? sun : ruby); return; }
           if (side === -1) {
             sprout(0, -3, .83, jade);
             path("M-5 0C-6 -8 6 -8 5 0L2 6Q0 8 -2 6Z", blend(-6, 6, "#ffdf65", "#ff9033", "#f15619"));
@@ -50,6 +65,10 @@ export function landmarks(brush: Studio) {
         });
       }
     }
+    for (let j = 0; j < Math.floor(grown / 4); j++) {
+      const x = (j % 2 ? 1 : -1) * (6 + Math.floor(j / 2) * 6.1);
+      blossom(x, 15.7, 2.92, j % 3 ? chalk : blush);
+    }
   }
   function market() {
     tree(29, 2, 28, jade);
@@ -58,12 +77,15 @@ export function landmarks(brush: Studio) {
     for (const x of [-30, 25]) block(x, -33, 5, 46, 2, "#b56331");
     block(-32, -1, 64, 15, 4, blend(-1, 15, "#ffcb75", "#d6772e", "#a7482f"));
     block(-34, -3, 68, 5, 2, blend(-3, 2, "#ffedb2", "#f6a852"));
-    [apple, ruby, sun].forEach((fruit, i) => {
-      const x = (i - 1) * 20;
-      clay(x, -9, 5, 5.2, fruit);
-      for (const s of [-1, 1]) clay(x + s * 4, -5, 5.2, 5.4, fruit, 0, true);
-      block(x - 10, -3.2, 20, 5.5, 2, blend(-4, 2, "#ffe49a", "#c56b34"));
-    });
+    const goods = pieces("market");
+    for (let i = 0; i < 5; i++) {
+      const x = 11.7 * (i - 2);
+      const palette = [apple, ruby, sun, grape, blush][i]!;
+      for (let j = 0; j < 9 && i * 9 + j < goods; j++) {
+        clay(x + 3.6 * (j % 3 - 1), -5 - Math.floor(j / 3) * 3.7, 2.18, 2.29, palette, 0, true);
+      }
+      block(x - 5.7, -3.2, 11.4, 5.5, 2, blend(-4, 2, "#ffe49a", "#c56b34"));
+    }
     block(-29, -37, 58, 7, 3, "#ab4935");
     for (let i = 0; i < 7; i++) {
       const left = (i - 3.5) * 10;
@@ -95,35 +117,45 @@ export function landmarks(brush: Studio) {
     block(-14, -14, 14, 25, 2, cream);
     block(-12, -12, 10, 23, 2, blend(-12, 11, "#1e938e", "#236b74"));
     oval(-4, 1, 1.5, 1.5, "#ffe871");
-    [-29, 19, 29].forEach((x, i) => {
-      sprout(x, 7, i === 1 ? 1.65 : 1.1, i === 1 ? jade : apple);
-      block(x - 5, 6, 10, 9, 3, blend(5, 15, "#c95137", "#ff9850", "#aa492d"));
-      block(x - 6, 5, 12, 3, 1, "#ffbb69");
-    });
+    const starts = pieces("nursery");
+    for (let i = 0; i < 9; i++) {
+      const x = -31 + i * 7.8, stage = starts - i * 5;
+      if (stage < 1) continue;
+      if (stage >= 2) sprout(x, 11, stage === 2 ? .49 : .94, i % 2 ? jade : apple);
+      if (stage >= 4) blossom(x, 2, stage === 4 ? 2.1 : 3.86, [blush, chalk, sun][i % 3]!);
+      block(x - 3.6, 10, 7.2, 7, 2, blend(10, 17, "#c95137", "#ff9850", "#aa492d"));
+      block(x - 3.9, 9, 7.8, 2.7, 1, "#ffbb69");
+    }
   }
   function field() {
     soft(0, 4, 41, 14);
     bed(-34, -13, 68, 28);
+    const grown = pieces("field");
     for (let i = -2; i <= 2; i++) {
       path(`M${i * 10} -7L${i * 13} 10`, soil(), 8.5);
       for (let j = 0; j < 3; j++) {
         const x = i * (10 + 1.5 * j), y = -6 + j * 8;
         soft(x, y, 7, 2.5);
-        sprout(x, y, .54 + j * .16, (j + i) % 2 ? jade : apple);
+        const phase = grown - 3 * ((2 - j) * 5 + i + 2);
+        if (phase >= 1) clay(x, y, 3.8, 1.88, sun);
+        if (phase >= 2) sprout(x, y, .54 + j * .16, (j + i) % 2 ? jade : apple);
+        if (phase >= 3) clay(x, y, 3.7, 3.5, i % 2 ? ruby : sun, 0, true);
       }
     }
-    block(-2, -25, 4, 30, 2, beam);
-    path("M-18 -20Q0 -17 18 -22", "#ad622e", 4);
-    path("M-15 -20L-6 -21L5 -21L15 -23", "#1b7eb7", 7.5);
-    path("M-6 -22H6L10 -7Q0 -5 -10 -7Z", blend(-21, -7, "#5ac8f4", "#1772ad"));
-    path("M-6 -23Q0 -20 8 -23L12 -13L3 -20Q0 -16 -6 -23", ruby[1], 2.7);
-    clay(0, -29, 10, 9, chalk);
-    for (const s of [-1, 1]) oval(4.2 * s, -29, 1.4, 1.7, "#452735");
-    path("M-2 -25Q0 -23 2 -25", beam, 1);
-    clay(-1, -39, 9.8, 8, sun);
-    block(-11, -39, 20, 5, 2, "#c03e36");
-    clay(-1, -35, 16, 3, sun, -.07);
-    blossom(-8, -39, 3.6, chalk);
+    move(0, -10, .81, () => {
+      block(-2, -25, 4, 30, 2, beam);
+      path("M-18 -20Q0 -17 18 -22", "#ad622e", 4);
+      path("M-15 -20L-6 -21L5 -21L15 -23", "#1b7eb7", 7.5);
+      path("M-6 -22H6L10 -7Q0 -5 -10 -7Z", blend(-21, -7, "#5ac8f4", "#1772ad"));
+      path("M-6 -23Q0 -20 8 -23L12 -13L3 -20Q0 -16 -6 -23", ruby[1], 2.7);
+      clay(0, -29, 10, 9, chalk);
+      for (const s of [-1, 1]) oval(4.2 * s, -29, 1.4, 1.7, "#452735");
+      path("M-2 -25Q0 -23 2 -25", beam, 1);
+      clay(-1, -39, 9.8, 8, sun);
+      block(-11, -39, 20, 5, 2, "#c03e36");
+      clay(-1, -35, 16, 3, sun, -.07);
+      blossom(-8, -39, 3.6, chalk);
+    });
   }
   function sheep(x: number, y: number, scale: number) {
     move(x, y, scale, () => {
@@ -151,31 +183,42 @@ export function landmarks(brush: Studio) {
   function fence() {
     tree(-25, -6, 40, apple);
     tree(26, -8, 28, jade);
-    for (let i = 0; i < 2; i++) {
-      block(-34, -22 + i * 9, 68, 5.6, 2, "#af8555");
-      block(-34, -23 + i * 9, 68, 5, 2, cream);
-    }
-    for (let i = -2; i <= 2; i++) {
-      move(i * 15, 0, 1, () => {
-        path("M-3 -4V-26L0 -30L3 -26V-4Z", blend(-30, -4, "#fff", "#fff0be"));
-        oval(0, -21, 1, 1, "#b08977");
-      });
-    }
+    oval(0, 6, 36, 12, "#91bd44");
     sheep(16, -1, .7);
-    sheep(-6, 13, 1.24);
+    sheep(-6, 7, 1.14);
     sprout(28, 10, 1);
     blossom(27, 2, 5.5, blush);
     blossom(-30, 7, 4, chalk);
+    const built = pieces("fence");
+    for (let i = 0; i < 15; i++) {
+      const stage = built - i * 3;
+      move((i - 7) * 5, 17 - .119 * (i - 7) ** 2, 1, () => {
+        oval(0, 0, 2.4, 1.4, "#477628");
+        if (stage < 1) return;
+        path("M-2 0V-12L0 -15L2 -12V0Z", blend(-15, 0, "#ffefbb", "#bb6a37"));
+        if (stage >= 2) block(-3, -7, 5.9, 4, 1, "#84442d");
+        if (stage >= 3) {
+          path("M-2 0V-12L0 -15L2 -12V0Z", blend(-15, 0, "#fff", "#ffdb91"));
+          oval(0, -5.6, .9, .9, "#a2663f");
+        }
+      });
+    }
   }
   function flowers() {
-    clay(0, 4, 31, 12, jade);
-    for (const i of [-2, 2, -1, 1, 0]) {
-      const y = -34 + 11 * Math.abs(i), x = i * 14;
-      path(`M${x} ${y}L${x * .77} 9`, "#238548", 3);
+    clay(0, 4, 33, 13, jade);
+    const planted = pieces("flowers");
+    [0, -1, 1, -2, 2].forEach((i, j) => {
+      const y = -34 + 11 * Math.abs(i), x = i * 14, stage = planted - 9 * j;
+      if (stage >= 1) path(`M${x} ${y}L${x * .77} 9`, "#238548", 3);
       sprout(x * .77, 11, 1.4, Math.abs(i) % 2 ? jade : apple);
-      blossom(x, y, 13 - Math.abs(i) * 2, i === 0 ? sun : Math.abs(i) === 1 ? blush : grape, i ? sun : ruby);
-    }
-    for (let i = -2; i <= 2; i++) blossom(i * 10, 9 + (i % 2) ** 2 * 2, 5.8, i % 2 ? blush : chalk);
+      if (stage >= 1) blossom(x, y, 13 - Math.abs(i) * 2, i === 0 ? sun : Math.abs(i) === 1 ? blush : grape, i ? sun : ruby);
+      if (stage >= 2) blossom(i * 11.4, 5, 5.4, i % 2 ? blush : chalk);
+      for (let b = 0; b < 7 && b + 3 <= stage; b++) {
+        const x = i * 12.3 + (b < 3 ? (b - 1) * 4.5 : (b - 4.5) * 3.2);
+        const y = b < 3 ? -3.55 : 15 - x * x * .003;
+        clay(x, y, b < 3 ? 2.4 : 1.77, 2.3, [blush, sun, chalk][b % 3]!, .22, true);
+      }
+    });
     for (const s of [-1, 1]) {
       move(28 * s, -33, .76, () => {
         for (const wing of [-1, 1]) {
@@ -188,28 +231,49 @@ export function landmarks(brush: Studio) {
   }
   function road() {
     tree(-26, -2, 34, jade);
-    for (let i = 0; i < 4; i++) {
-      const x = -14 + 11 * i, y = 11 - i * 6;
+    move(0, -12, .77, () => {
+      path("M-14 -7L-9 4L-6 -8M14 -7L-28 -15", "#643743", 3.5);
+      path("M-32 -17L-22 -14", "#dd7344", 5);
+      clay(12, -1, 8, 8, ["#927881", "#5b5162", "#432b45"]);
+      clay(12, -1, 4.7, 4.7, sun);
+      path("M-21 -23H22L11 -7H-15Z", blend(-23, -7, ...ruby));
+      clay(-10, -23, 9, 6, chalk);
+      clay(9, -23, 7, 6, chalk);
+      clay(0, -26, 7, 6, ["#f7eae3", "#afa0a3", "#716879"]);
+      block(-23, -24, 47, 5.5, 3, blend(-24, -18, ...sun));
+      path("M8 -27L19 -43M16 -45L22 -41", beam, 3);
+      move(29, -3, .93, () => {
+        path("M-7 2L-2 -16Q0 -20 2 -16L7 2Z", "#f9651c");
+        path("M-5 -6L-3.5 -11H3.5L5 -6Z", chalk[1]);
+        block(-9, 0, 18, 4, 2, "#b74725");
+      });
+    });
+    const laid = pieces("road");
+    // The same nine courses as the arched bridge. The curb is fitted
+    // only once its two adjoining posts are in place.
+    let step = 0;
+    for (let i = 0; i < 9; i++) {
+      const x = (i - 4) * 8, y = 5 + (i - 4) ** 2 * .24;
+      block(x - 4.2, y - 8, 8.4, 17.5, 1.8, "#8b5845");
+      for (const j of [0, 1, -1]) {
+        if (++step > laid) continue;
+        const top = y + 5 * j - 2.6;
+        block(x - 3.86, top, 7.72, 4.8, 1.6, blend(top, top + 5,
+          j === 0 ? "#ffffe7" : "#ffcf93", i % 2 ? "#e49d60" : "#f0b86d"));
+      }
+      if (i % 2) continue;
       for (const s of [-1, 1]) {
-        block(x + 12 * s - 9, y, 19, 7, 3, "#6b6266");
-        block(x + 12 * s - 9, y - 2, 19, 7, 3, blend(y - 2, y + 5, "#ffead0", "#a99b9d"));
+        if (++step > laid) continue;
+        block(x - 1.9, y + s * 8 - 5, 3.8, 6.3, 1.5, "#c64d28");
+        clay(x, y + s * 8 - 5, 2.4, 2.4, sun);
+      }
+      if (!i) continue;
+      for (const s of [-1, 1]) {
+        if (++step > laid) continue;
+        const top = 2 + s * 8;
+        path(`M${x - 16} ${top + (i - 6) ** 2 * .24}L${x} ${top + (i - 4) ** 2 * .24}`, "#f0603b", 2.5);
       }
     }
-    path("M-14 -7L-9 4L-6 -8M14 -7L-28 -15", "#643743", 3.5);
-    path("M-32 -17L-22 -14", "#dd7344", 5);
-    clay(12, -1, 8, 8, ["#927881", "#5b5162", "#432b45"]);
-    clay(12, -1, 4.7, 4.7, sun);
-    path("M-21 -23H22L11 -7H-15Z", blend(-23, -7, ...ruby));
-    clay(-10, -23, 9, 6, chalk);
-    clay(9, -23, 7, 6, chalk);
-    clay(0, -26, 7, 6, ["#f7eae3", "#afa0a3", "#716879"]);
-    block(-23, -24, 47, 5.5, 3, blend(-24, -18, ...sun));
-    path("M8 -27L19 -43M16 -45L22 -41", beam, 3);
-    move(29, -3, .93, () => {
-      path("M-7 2L-2 -16Q0 -20 2 -16L7 2Z", "#f9651c");
-      path("M-5 -6L-3.5 -11H3.5L5 -6Z", chalk[1]);
-      block(-9, 0, 18, 4, 2, "#b74725");
-    });
   }
   function water() {
     tree(-30, 2, 29, jade);
@@ -227,27 +291,43 @@ export function landmarks(brush: Studio) {
     path("M-31 -34Q-13 -57 4 -34Z", blend(-45, -34, ...ruby));
     block(-32, -35, 37, 4, 2, "#b44039");
     path("M-14 -30C-28 -12 0 -12 -14 -30Z", "#f7fff7");
-    sprout(-25, 11, .9);
+    const watered = pieces("water");
+    for (let i = 0; i < 15; i++) {
+      const x = -32 + i % 5 * 7, y = 4 + Math.floor(i / 5) * 6.2;
+      const stage = watered - 3 * i;
+      if (stage < 1) break;
+      block(x - 3.4, y - 2.1, 6.8, 5.4, 2.6, "#98512d");
+      clay(x, y, 2.6, 1.5, blue);
+      if (stage >= 2) sprout(x, y + 1, .64, apple);
+      if (stage >= 3) clay(x, y - 2.7, 2.9, 3, [sun, ruby, blush][i % 3]!, 0, true);
+    }
     sprout(33, 6, 1.05);
     blossom(32, 1, 4.4, chalk);
   }
   function share() {
     tree(24, -9, 31, jade);
+    const allotment = pieces("share");
     for (const s of [-1, 1]) {
       move(17.5 * s, 0, 1, () => {
         bed(-16, -17, 32, 31);
-        for (const y of [-10, 5]) for (const x of [-6, 6]) {
-          soft(x, y + 5, 8, 3);
-          if (s === -1) {
-            sprout(x, y + 3, 1, jade);
-            clay(x, y - 2, 5.3, 8.2, sun, .16, true);
-            sprout(x, y + 6, .74, apple);
-          } else {
-            clay(x, y, 5.8, 7.6, grape, .33, true);
-            sprout(x, y - 6, .67, jade);
+        if (s > 0) block(-15, -2, 30, 2, 1, "#fbc169");
+        for (let i = 0; i < 8; i++) {
+          const x = (i % 2 ? 1 : -1) * 6.45, y = 9 - Math.floor(i / 2) * 6.94;
+          const pair = i * 5;
+          const done = (n: number) => allotment >= pair + n + Math.floor((pair + n - 1) / 8);
+          soft(x, y + 2, 7, 2);
+          if (done(s < 0 ? 1 : 2)) sprout(x, y + 1, .77, jade);
+          if (done(s < 0 ? 3 : 4)) {
+            clay(x, y, 5.2, 3.71, s < 0 ? sun : i < 4 ? ruby : grape, .14, true);
           }
+          if (s < 0 && done(5)) sprout(x + 2, y, .48, apple);
         }
       });
+    }
+    path("M0 -39Q12 -34 26 -38", cream, 1.5);
+    for (let j = 0; j < Math.floor(allotment / 9); j++) {
+      const x = 2 + j * 5;
+      path(`M${x} -37h5l-2 7Z`, [sun, ruby, blue, chalk, blush][j]![1]);
     }
     block(-1.6, -41, 3.2, 54, 1.5, "#a45932");
     block(-2.4, -42, 4.8, 4.8, 2, "#ffe391");
@@ -276,10 +356,23 @@ export function landmarks(brush: Studio) {
     path("M-16 -13L6 11M-16 11L6 -13", cream, 3);
     block(-6, -14, 2, 26, 1, cream);
     move(20, -6, .91, crate);
-    move(15, 7, 1.13, crate);
-    move(30, 8, .88, crate);
+
     sprout(-28, 12, 1.28, jade);
     blossom(-29, 3, 5, sun, ruby);
+    const packed = pieces("barn");
+    [-29, 29, -14.5, 14.5, 0].forEach((x, i) => {
+      const stage = packed - i * 9;
+      if (stage < 1) return;
+      const y = 11 - .002 * x * x;
+      block(x - 7, y - 6, 14, 13, 2, blend(y - 6, y + 7, "#ffc663", "#9b4b29"));
+      block(x - 6, y - 5, 12, 9, 1, "#72382c");
+      for (let k = 0; k < 8 && k + 1 < stage; k++) {
+        const r = k === 0 || k === 7 ? 0 : 4, a = k * Math.PI / 3;
+        clay(x + r * Math.sin(a), y + r * Math.cos(a) - (k === 7 ? 5 : 1),
+          2.4, 2.5, [ruby, sun, grape, apple, blush][i]!, 0, true);
+      }
+      block(x - 6.5, y + 3.1, 13, 2.4, 1, "#ffc362");
+    });
   }
   return new Map(Object.entries({ garden, market, nursery, field, fence, flowers, road, water, share, barn }));
 }

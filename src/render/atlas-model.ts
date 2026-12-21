@@ -4,14 +4,14 @@ import { makeAtlasLand } from "./atlas-land";
 import { makeFirstLandmark } from "./atlas-buildings";
 import { makeSecondLandmark } from "./atlas-village";
 import type { DioramaModel } from "./diorama";
-import type { Place } from "../game/farm-map";
+import type { Place, MapProgress } from "../game/farm-map";
 
 export interface Site { id:Place; x:number; z:number }
-export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(id:Place)=>void):DioramaModel {
+export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(id:Place)=>void, progress?:MapProgress):DioramaModel {
   const group = makeAtlasLand(points,1);
   const landmarks = points.map(({id,x,z})=>{
     const figure = ["garden","market","nursery","field","fence"].includes(id)
-      ? makeFirstLandmark(id) : makeSecondLandmark(id);
+      ? makeFirstLandmark(id,progress?.[id]) : makeSecondLandmark(id,progress?.[id]);
     figure.position.set(x,0,z);
     figure.userData.place = id;
     group.add(figure);
@@ -52,7 +52,7 @@ export function makeAtlasModel(points:Site[], tags:HTMLButtonElement[], enter:(i
       landmarks.forEach((item,i)=>{
         const value = still ? 0 : T.MathUtils.damp(attention[i]!,i===active?1:0,i===active?14:6,dt);
         attention[i] = value < .001 ? 0 : value;
-        item.userData.tick?.(t,attention[i]);
+        item.userData.tick?.(t,attention[i],still ? Infinity : seconds);
       });
     },
     tap(hits,floor) {

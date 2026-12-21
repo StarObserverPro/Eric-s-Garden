@@ -185,6 +185,7 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         click('[aria-label="从上往下看"]')
         assert page.locator(".sb-controls output").inner_text() == "东"
         click("#geoBack")
+        assert page.locator('[data-place="water"] i').inner_text() == "1/45"
         b = enter("barn")
         click('[aria-label="从上往下看"]')
         page.mouse.click(b["x"] + b["width"]*.5, b["y"] + (b["height"]-42)*.5)
@@ -219,7 +220,9 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         click("#geoBack")
         page.locator("#atlas " + live).wait_for()
         click('[data-place="barn"]')
+        click("#geoChoose")
         click('.geo-level[data-level="4"]')
+        click('.geo-step[data-step="0"]')
         page.locator("#geoBoard " + live).wait_for()
         pad = page.locator(".sb-pad").bounding_box()
         goals = page.locator(".sb-goals").bounding_box()
