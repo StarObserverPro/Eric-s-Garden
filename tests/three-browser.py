@@ -184,9 +184,27 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         page.locator("#geoNext").wait_for()
         click('[aria-label="从上往下看"]')
         assert page.locator(".sb-controls output").inner_text() == "东"
+        # The visit button starts close to the new work and returns to the
+        # complete map automatically. Observe the rendered label, not a timer.
+        page.emulate_media(reduced_motion="no-preference")
+        page.evaluate("""() => {
+          window.sawWaterClose = false;
+          function inspect() {
+            const tag = document.querySelector('.atlas-window[data-engine="three"] [data-place="water"]');
+            const r = tag?.getBoundingClientRect();
+            if (r?.width && Math.abs(r.x+r.width/2-innerWidth/2)<8) window.sawWaterClose = true;
+            else requestAnimationFrame(inspect);
+          }
+          requestAnimationFrame(inspect);
+        }""")
         click("#geoVisit")
         scene("#atlas")
         assert page.locator('[data-place="water"] i').inner_text() == "1/45"
+        page.wait_for_function("""() => {
+          const r=document.querySelector('[data-place="water"]').getBoundingClientRect();
+          return window.sawWaterClose && r.x+r.width/2 < innerWidth*.39;
+        }""")
+        page.emulate_media(reduced_motion="reduce")
         click('[aria-label="回到全景"]')
         b = enter("barn")
         click('[aria-label="从上往下看"]')
@@ -229,6 +247,16 @@ with chromium("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
         pad = page.locator(".sb-pad").bounding_box()
         goals = page.locator(".sb-goals").bounding_box()
         assert pad["x"]+pad["width"] <= goals["x"]+1 or pad["y"]+pad["height"] <= goals["y"]+1
+        # A three-row plan used to spill out of the dock and over the camera buttons.
+        click("#geoChoose")
+        click('.geo-level[data-level="2"]')
+        click('.geo-step[data-step="1"]')
+        page.locator("#geoBoard " + live).wait_for()
+        pad = page.locator(".sb-pad").bounding_box()
+        dock = page.locator(".sb-editor").bounding_box()
+        view = page.locator(".sb-viewport").bounding_box()
+        assert pad["y"] >= dock["y"]-1 and pad["y"]+pad["height"] <= dock["y"]+dock["height"]+1
+        assert pad["y"] > view["y"]+view["height"]+2
 
     with session(browser, "small-stall", 568, 320, strict_console=True) as (page, click):
         page.set_default_timeout(45000)
