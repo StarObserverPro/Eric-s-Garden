@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Place } from "../game/farm-map";
+import type { LandmarkProgress, Place } from "../game/farm-map";
 import { ClayBatch, TAU, type Point } from "./clay-batch";
 
 const cream = 0xfff4d7, brass = 0xffbd35, cherry = 0xf34a42, teal = 0x238b91;
@@ -11,6 +11,12 @@ const { smoothstep, lerp } = THREE.MathUtils;
 // of a second lets neighbours respond in turn, even after a long frame.
 function cue(t: number, rise: number, hold: number, fall: number) {
   return smoothstep(t,0,rise) * (1 - smoothstep(t,rise+hold,rise+hold+fall));
+}
+
+// Long streaks still play out in one short visit to the map.
+function ageOfStep(step:number, previous:number, count:number, arrival:number) {
+  if (step <= previous) return Infinity;
+  return arrival - .53*(step-previous-1)/Math.max(1,count-previous-1);
 }
 
 // Sew a continuous surface into the clay buffer. The profile is in local
@@ -64,7 +70,18 @@ class Farm {
   matte = new THREE.MeshStandardMaterial({vertexColors: true, roughness: .84});
   marks: Contact[] = [];
 
-  constructor(readonly id: Place) {
+  // Stack the pieces from one visit in a single, temporary vertex buffer.
+  // All earlier work is baked into the usual scenery mesh.
+  private fresh = new ClayBatch();
+  private arrivals: {first:number; end:number; step:number; pivot:Point}[] = [];
+  readonly count: number;
+  readonly previous: number;
+
+  constructor(readonly id: Place, progress?: LandmarkProgress) {
+    const limit = id==="garden" ? 40 : 45;
+    const units = (value:number)=>Math.min(limit,Math.max(0,Math.ceil(limit*value/(progress?.total || limit))));
+    this.count = units(progress?.count ?? limit);
+    this.previous = Math.min(this.count,units(progress?.previous ?? this.count));
     this.root.name = id;
     // Press the individual lawn into the surrounding grass. Keep the top
     // level under the buildings, with a gently scalloped edge at the road.
@@ -84,12 +101,50 @@ class Farm {
     this.marks.push([x, y + .003, z, w, d]);
   }
 
+  build(step:number, pivot:Point, sculpt:(p:ClayBatch)=>void) {
+    if (step > this.count) return;
+    if (step <= this.previous) return sculpt(this.clay);
+    const first = this.fresh.xyz.length;
+    sculpt(this.fresh);
+    this.arrivals.push({first,end:this.fresh.xyz.length,step,pivot});
+  }
+
+  private animateBuild() {
+    if (!this.arrivals.length) return;
+    const mesh=this.fresh.mesh(this.root,this.matte,"New work · "+this.id,false);
+    const xyz=mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const rest=xyz.array.slice();
+    const spans=this.arrivals, {count,previous}=this;
+    const tick=this.root.userData.tick;
+    mesh.frustumCulled=false;
+    let finished=true;
+    this.root.userData.tick=(t:number,attention=0,arrival=Infinity)=>{
+      tick(t,attention,arrival);
+      const done=arrival>=1.25;
+      if (done && finished) return;
+      finished=done;
+      if (done) xyz.array.set(rest);
+      else for(const {first,end,step,pivot:[x,y,z]} of spans) {
+        const age=ageOfStep(step,previous,count,arrival);
+        const rise=smoothstep(age,.05,.44), settle=cue(age-.19,.21,.025,.28);
+        const scale=.01+.99*rise+.19*settle;
+        for(let i=first;i<end;i+=3) {
+          xyz.array[i]=x+(rest[i]!-x)*scale;
+          xyz.array[i+1]=y+(rest[i+1]!-y)*(scale+.22*settle);
+          xyz.array[i+2]=z+(rest[i+2]!-z)*scale;
+        }
+      }
+      xyz.needsUpdate=true;
+    };
+  }
+
   finish() {
     this.clay.mesh(this.root, this.matte, "Rolled clay · " + this.id);
     if (this.shiny.indices.length) this.shiny.mesh(this.root, new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: .39,
     }), "Glazed details");
     contactShadows(this.root, this.marks);
+    this.animateBuild();
     this.root.userData.tick(0,0);
     return this.root;
   }
@@ -136,17 +191,17 @@ class Farm {
         p.ball([x+.22*s*side, .86*s,z],[.39*s,.48*s,.4*s],side>0?0x73b735:0x40a654,[0,0,.26*side],11);
       }
       p.ball([x,1.13*s,z-.04*s],[.47*s,.5*s,.46*s],0x9acb38,[0,.13,-.23],14);
-      for (const [dx,h,dz] of [[.36,1.03,.32],[-.22,1.23,.35],[-.39,.8,.35]] as const)
+      if (this.id !== 'garden') for (const [dx,h,dz] of [[.36,1.03,.32],[-.22,1.23,.35],[-.39,.8,.35]] as const)
         this.shiny.ball([x+dx*s,h*s,z+dz*s],[.1*s,.11*s,.1*s],cherry);
     }
   }
 
-  bed(x: number, z: number, width: number, depth: number, top: number) {
+  bed(x: number, z: number, width: number, depth: number, top: number, soil = 0x8b4930) {
     const p = this.clay;
     this.shade(x,z,width*.612,depth*.77);
     p.pad([x,top*.49,z],[width,top,.99*depth],.115,cedar);
     p.pad([x,top-.04,z],[width+.045,.105,depth+.035],.11,0xffbb68, [0,0,0],true);
-    p.pad([x,top-.025,z],[width-.16,.115,depth-.139],.1,0x8b4930);
+    p.pad([x,top-.025,z],[width-.16,.115,depth-.139],.1,soil);
     for (const sign of sides) {
       p.ball([x+sign*(.5*width-.09),top-.044,z+depth*.505],[.034,.034,.024],cedar, [0,0,0],6);
     }
@@ -226,14 +281,40 @@ function mill(f: Farm) {
         f.carrot(x,.248,1,.96,0,carrot);
         row.push(f.joint(carrot,[x,.248,1],"Windblown carrot"));
       } else {
-        f.shade(x,1,.23,.195,.28);
-        f.fruit(x,.403+.026*i,1,.19,cherry);
-        f.sprout(x,.542+.026*i,1,.089,.85*i);
+        const step = 1+(i+1)*3;
+        if (f.count>=step) f.shade(x,1,.23,.195,.28);
+        f.build(step,[x,.27,1],b=>f.sprout(x,.27,1,.166,.85*i,b));
+        f.build(step+1,[x,.27,1],b=>f.fruit(x,.413+.02*i,1,.19,cherry,b));
+        f.build(step+2,[x,.553+.02*i,1],b=>f.flower(x,1,.097,cream,.553+.02*i,b));
       }
     }
-    f.flower(1.47*sign,.304,.125,sign<0?cream:0xfc739e);
+    const step=sign<0?11:16;
+    for (const [k,dx,dz] of [[0,1.074,.37],[1,1.372,.296],[2,1.63,.156],[3,1.06,.037],[4,1.455,-.034]] as const) {
+      const x=sign*dx;
+      f.build(step+k,[x,lawn,dz],b=>f.flower(x,dz,.142+.025*(k%2),[cream,0xfc739e,0xffda4b][k%3]!,lawn,b));
+    }
   }
-  for (let i=0;i<3;i++) p.pad([0,.067,.47+.36*i],[.397,.076,.281],.096,0xf9d387,[0,.06-.091*i,0]);
+  for (let i=0;i<3;i++) {
+    const at:Point=[0,.067,.47+.36*i];
+    f.build(i===2?10:0,at,b=>b.pad(at,[.397,.076,.281],.096,0xf9d387,[0,.06-.091*i,0]));
+  }
+  // The orchard ripens, then the little mill puts on its strawberry roof.
+  for (const [i,dx,dy,dz] of [[0,-.4,.789,.34],[1,-.072,.863,.383],[2,.302,.871,.37],
+    [3,.214,1.228,.356],[4,-.167,1.293,.364],[5,-.473,1.08,.208]] as const) {
+    const at:Point=[-1.21+.96*dx,dy*.96,-.53+.96*dz];
+    f.build(21+i,at,b=>f.fruit(...at,.125,cherry,b));
+  }
+  for(let i=0;i<4;i++) {
+    const j=i>>1, r=(.53-.095*j)*.82, a=i%2 ? .714 : -.49;
+    const at:Point=[1.25+r*Math.sin(a),(.56+.36*j)*.82,-.66+r*Math.cos(a)];
+    f.build(27+i,at,b=>f.fruit(...at,.119,brass,b));
+  }
+  for (let i=0;i<10;i++) {
+    const upper=i>=6, r=upper ? .403 : .625;
+    const a=(i%2?1:-1)*(Math.floor((i%6)/2)+.5)*(upper ? .95 : .752);
+    const at:Point=[r*Math.sin(a),upper?2.05:1.86,z+r*Math.cos(a)];
+    f.build(31+i,at,b=>b.ball(at,[.081,.124,.045],cream,[-.78,a,0],9));
+  }
   // A gust reaches the leaves in sequence. The long taproots stay buried.
   f.root.userData.tick = (seconds: number, attention = 0) => {
     for (let i = 0; i < row.length; i++) {
@@ -295,9 +376,10 @@ function market(f: Farm) {
     const x = .826*k, color = [0x80c63b,cherry,0xffad1e][k+1]!;
     p.pad([x,.738,.728],[.812,.15,.67],.07,cedar);
     p.pad([x,.793,1.045],[.795,.142,.074],.033,honey);
-    for (const s of sides) {
-      f.fruit(x+s*.178,.932,.838,.176,color);
-      f.fruit(x+s*.163,.925,.559,.164,color);
+    for(let j=0;j<4;j++) {
+      const side=j%2?1:-1, back=j>=2;
+      const at:Point=[x+side*(back ? .163 : .178),back ? .925 : .932,back ? .559 : .838];
+      f.build(k+2+3*j,[at[0],.81,at[2]],b=>f.fruit(...at,back ? .164 : .176,color,b));
     }
     const apple = new ClayBatch();
     f.fruit(0,0,0,.214,color,apple);
@@ -317,15 +399,47 @@ function market(f: Farm) {
   for (const s of sides)
     p.ball(badge(s*.087,.058,.165),[.066,.146,.046],s>0?0x2d9d60:0x83c832,[-.71,0,-s*.76]);
   p.ball(badge(0,-.094,.165),[.029,.116,.029],0x3a9952,[-.71,0,0]);
-  // Low fluted pumpkins at the end of the counter.
-  for (const [x,z,r] of [[-1.49,.517,.283],[1.48,.81,.22]] as const) {
-    f.shade(x,z,r*1.3,r*1.2);
-    for(let k=0;k<8;k++){
-      const a = TAU*k/8;
-      f.shiny.ball([x+Math.sin(a)*r*.57,lawn+.69*r,z+Math.cos(a)*r*.57],
-        [r*.405,r*.69,r*.51],k%2?0xff9b24:0xffb12b,[0,a,0]);
+  // Stock both ends of the stall with pumpkins and string up lanterns.
+  for (const sign of sides) {
+    const [x,z,r]=sign<0?[-1.49,.517,.283] as const:[1.48,.81,.22] as const;
+    const step=sign<0?13:17;
+    if (f.count>=step) f.shade(x,z,r*1.3,r*1.2);
+    f.build(step,[x,lawn,z],b=>f.sprout(x,lawn,z,r*1.06,0,b));
+    f.build(step+1,[x,lawn,z],b=>{
+      for(let k=0;k<8;k++){
+        const a = TAU*k/8;
+        b.ball([x+Math.sin(a)*r*.57,lawn+.69*r,z+Math.cos(a)*r*.57],
+          [r*.405,r*.69,r*.51],k%2?0xff9b24:0xffb12b,[0,a,0]);
+      }
+    });
+    f.build(step+2,[x,lawn+r,z],b=>{
+      b.ball([x,lawn+1.34*r,z],[.057,.104,.057],0x5e9734,[.12,0,.3]);
+      b.ball([x+.072,lawn+1.49*r,z],[.15,.042,.083],0x81c434,[0,.4,.36]);
+    });
+    f.build(step+3,[x,lawn,z+r],b=>f.flower(x,z+r,.137,cream,lawn,b));
+    const dx=1.555*sign, s=sign<0?28:32;
+    f.build(s,[1.3*sign,1.752,.443],b=>{
+      b.pad([1.427*sign,1.752,.443],[.417,.094,.106],.044,cedar);
+      b.ball([dx,1.662,.443],[.039,.146,.039],chocolate);
+    });
+    f.build(s+1,[dx,1.566,.443],b=>{
+      b.ball([dx,1.379,.443],[.187,.221,.187],cherry,[0,0,0],10);
+      for(const y of [1.576,1.18]) b.pad([dx,y,.443],[.235,.065,.233],.036,honey);
+    });
+    f.build(s+2,[dx,1.153,.443],b=>b.ball([dx,1.06,.443],[.059,.139,.059],brass));
+    f.build(s+3,[dx,1.38,.624],b=>b.ball([dx,1.38,.62],[.089,.123,.04],cream,[-.08,0,0]));
+    for(let j=0;j<5;j++) {
+      const a=.566+j*.43;
+      const at:Point=[1.194*sign,1.653+.54*Math.sin(a),-.242+.806*Math.cos(a)];
+      f.build(36+2*j+(sign>0?1:0),at,b=>b.ball(at,[.106,.122,.034],cream,[-Math.atan2(.806*Math.sin(a),.54*Math.cos(a)),0,0]));
     }
-    p.ball([x,lawn+1.34*r,z],[.057,.104,.057],0x5e9734,[.12,0,.3]);
+  }
+  for(let i=-3;i<=3;i++){
+    const x=.398*i;
+    f.build(24+i,[x,1.616,.598],b=>{
+      b.ball([x,1.56,.592],[.035,.088,.036],honey);
+      b.star([x,1.496,.64],.124,i%2?cream:brass,.06*i);
+    });
   }
   f.flower(-1.58,-.14,.131,cream);
   f.flower(-1.37,.024,.101,0xff7286);
@@ -334,14 +448,16 @@ function market(f: Farm) {
     return 4*u*(1-u);
   };
   const press = (t: number) => cue(t,.1,0,.06)+cue(t-.88,.07,0,.16);
-  f.root.userData.tick = (seconds: number, attention = 0) => {
+  const {count,previous}=f;
+  f.root.userData.tick = (seconds: number, attention = 0, arrival=Infinity) => {
     for (let i = 0; i < toppers.length; i++) {
       const fruit = toppers[i]!, t = seconds % 6.7 - 1.74 - .24*i;
       // Spring forward out from under the awning and squash on landing.
       const greet = (seconds+.66-.32*i)%1.47;
       const lift = lerp(hop(t),hop(greet),attention);
       const dip = lerp(press(t),press(greet),attention);
-      fruit.position.set((i-1)*(.826+.156*lift),1.235+.68*lift-.042*dip,.83+.145*lift);
+      const stock = i<count ? smoothstep(ageOfStep(i+1,previous,count,arrival),.05,.39) : 0;
+      fruit.position.set((i-1)*(.826+.156*lift),1.012+.223*stock+.68*lift-.042*dip,.83+.145*lift);
       fruit.rotation.set(-.53-.33*lift,0,(i-1)*.33*lift + .18*attention*Math.sin(5*seconds+i));
       fruit.scale.set(1+.1*dip,1-.19*dip,1+.08*dip);
     }
@@ -461,17 +577,36 @@ function hothouse(f: Farm) {
   f.shiny.ball([.219,.596,.814],[.063,.061,.051],brass);
   p.pad([0,.168,.903],[.91,.225,.481],.082,0xf6be79);
   p.pad([0,.095,1.199],[.976,.154,.313],.074,0xffdc97);
-  for (const [x,z,s] of [[-.824,1.111,.93],[-1.347,.856,.72],[.829,1.077,1.15],[1.357,.759,.79]] as const) {
-    f.shade(x,z,.349*s,.31*s);
-    p.turn([x,lawn,z],0xe5673c,[[0,0,.55],[0,.163*s,.72],[.026,.197*s,.87],
-      [.354*s,.244*s,1],[.357*s,0,.94]],14);
-    p.turn([x,lawn,z],0xffad5f,[[.29*s,0,.65],[.296*s,.258*s,.78],[.35*s,.273*s,.97],
-      [.405*s,.261*s,1],[.411*s,.215*s,.99],[.383*s,0,.72]],14);
-    p.ball([x,lawn+.39*s,z],[.222*s,.035,.222*s],0x763c29);
-    f.sprout(x,lawn+.394*s,z,.226*s,x+.45);
-  }
-  f.flower(1.399,-.077,.154,0xff7099);
-  f.flower(1.552,-.24,.102,cream);
+  // Nine independent places on the nursery apron. A five-step run takes
+  // a terracotta pot from newly filled soil to a fruit-bearing seedling.
+  const pots:Point[]=[[-.78,1.06,1.098],[.788,1.09,1.075],[-1.284,.91,.902],
+    [1.291,.88,.895],[-1.497,.807,.468],[1.50,.842,.464],[-1.51,.747,.054],
+    [1.52,.724,.045],[1.46,.728,-.365]];
+  pots.forEach(([x,s,z],i)=>{
+    const step=5*i+1;
+    const base=lawn+.388*s;
+    const at:Point=[x,base,z];
+    f.build(step,[x,lawn,z],b=>{
+      f.shade(x,z,.349*s,.31*s);
+      b.turn([x,lawn,z],0xe5673c,[[0,0,.55],[0,.163*s,.72],[.026,.197*s,.87],
+        [.354*s,.244*s,1],[.357*s,0,.94]],12);
+      b.turn([x,lawn,z],0xffad5f,[[.29*s,0,.65],[.296*s,.258*s,.78],[.35*s,.273*s,.97],
+        [.405*s,.261*s,1],[.411*s,.215*s,.99],[.383*s,0,.72]],12);
+      b.ball(at,[.222*s,.035,.222*s],0x763c29);
+    });
+    f.build(step+1,at,b=>f.sprout(x,base,z,.196*s,x+.45,b));
+    f.build(step+2,at,b=>{
+      b.ball([x,base+.237*s,z],[.038*s,.267*s,.038*s],0x4c922a);
+      f.sprout(x,base+.264*s,z,.171*s,.44*i,b);
+    });
+    f.build(step+3,[x,base+.416*s,z],b=>f.flower(x,z,.139*s,i%3===1?0xff94ad:cream,base+.445*s,b));
+    f.build(step+4,[x,base+.267*s,z],b=>{
+      const color=[cherry,0xffae29,0xe75573][i%3]!;
+      // Turn the side shoots outwards so the back pots don't hide their fruit.
+      const side=i>=4 ? Math.sign(x) : 0;
+      f.fruit(x+.122*s*side,base+.283*s,z+(side ? .088 : .122)*s,.159*s,color,b);
+    });
+  });
 }
 
 function terraces(f: Farm) {
@@ -480,15 +615,28 @@ function terraces(f: Farm) {
   // little pressed clods stop at the inner edge of the retaining timber.
   for (let j=0;j<3;j++) {
     const y = .24+j*.145, z = .951-j*.761;
-    f.bed(0,z,3.099-j*.195,.723,y);
+    f.bed(0,z,3.099-j*.195,.723,y,0x99c844);
+    // Every level opens one column of three plots. Dark tilled soil,
+    // a seedling and the orange root are three distinct construction steps.
     for (let i=-2; i<=2; i++) {
-      const x = i*(.562-.035*j);
-      p.ball([x,y+.009,z],[.217,.074,.261],(i+j)%2 ? 0xad603e : 0xc37147);
-      for(const sign of sides) {
-        const r = .04+.018*Math.sin(37*i+13*sign+j);
-        p.ball([x+.179*sign,y+.047,z+.176*sign],[r,.84*r,r],0xf39b5b,[0,0,0],6);
-      }
-      f.carrot(x,y+.065,z,.91+.157*Math.sin(i*4+j*1.74),.674*i+j);
+      const w=.562-.035*j, x=i*w, step=(i+2)*9+j+1;
+      const at:Point=[x,y+.033,z];
+      f.build(step,at,b=>{
+        b.pad([x,y+.032,z],[w-.008,.064,.566],.09,0x8c492e);
+        b.ball([x,y+.051,z],[w*.42,.083,.25],(i+j)%2 ? 0xad603e : 0xc37147);
+        for(const s of sides) {
+          const r=.04+.018*Math.sin(37*i+13*s+j);
+          b.ball([x+.171*s,y+.073,z+.179*s],[r,.84*r,r],0xf39b5b,[0,0,0],6);
+        }
+      });
+      f.build(step+3,at,b=>f.sprout(x,y+.112,z,.159,.6*i+j,b));
+      f.build(step+6,at,b=>{
+        const s=.879+.12*Math.sin(i*4+j*1.74), y0=y+.136;
+        b.turn([x,y0,z],0xff8125,[[-.107,0,.64],[0,.133*s,.78],[.16*s,.19*s,.95],
+          [.235*s,.175*s,1],[.28*s,.117*s,1],[.285*s,0,.81]],10,[.12,.674*i+j,0]);
+        b.ball([x-.044,y0+.172*s,z+.181*s],[.065,.016,.017],0xffc143,[0,0,.16],6);
+        f.sprout(x,y0+.262*s,z+.025,.147*s,.674*i+j,b);
+      });
     }
   }
   const x = -.092, z = -1.113;
@@ -616,29 +764,57 @@ function sheep(f: Farm,x: number,z: number,s: number,yaw: number) {
 
 function pasture(f: Farm) {
   const p = f.clay;
-  f.tree(-1.211,-.956,1.132);
-  f.tree(1.22,-1.012,.876,true);
-  // Paired rails mortise into the square posts, with cap blocks, pegs
-  // and an open path between the two front gateposts.
-  function post(x: number, z: number, h: number) {
-    f.shade(x,z,.234,.215);
-    p.pad([x,h/2,z],[.183,h,.183],.048,cream);
-    p.pad([x,h-.055,z],[.207,.13,.207],.069,0xffdf9d);
-    p.ball([x,h+.009,z],[.092,.089,.091],cream);
-    p.ball([x,h-.177,z+.088],[.031,.03,.019],cedar,[0,0,0],6);
-  }
-  for(let i=-2;i<=2;i++) post(i*.697,-.709,.876+.035*Math.sin(5*i));
-  for (const h of [.302,.675]) p.pad([0,h,-.727],[2.963,.15,.117],.04,0xf9e9be);
-  for (const s of sides) {
-    post(1.395*s,.216,.765);
-    post(1.395*s,1.022,.615);
-    post(.76*s,1.022,.645);
-    for (const y of [.258,.526]) {
-      p.pad([1.390*s,y+.061,.152],[.112,.135,1.764],.041,cream,[.138,0,0]);
-      p.pad([1.078*s,y-.075,1.02],[.676,.119,.111],.042,cream);
+  f.tree(-1.176,-1.142,1.024);
+  f.tree(1.195,-1.132,.855,true);
+  // Ten spans follow one continuous walk around the pasture. Start at
+  // the left gate, lay a rail between uprights, then fit the crosspiece
+  // and two pickets. Each completed pair earns a flower on the post.
+  const posts: Point[] = [
+    [-.76,.655,1.022],[-1.395,.648,1.022],[-1.548,.765,.216],[-1.395,.876,-.709],
+    [-.697,.858,-.709],[0,.89,-.709],[.697,.858,-.709],[1.395,.876,-.709],
+    [1.548,.765,.216],[1.395,.648,1.022],[.76,.655,1.022],
+  ];
+  const post=(b:ClayBatch,[x,h,z]:Point)=>{
+    b.pad([x,h/2,z],[.183,h,.183],.048,cream);
+    b.pad([x,h-.055,z],[.213,.13,.213],.059,0xffcc77);
+    b.ball([x,h+.009,z],[.094,.089,.094],cream);
+    b.ball([x,h-.177,z+.088],[.031,.03,.019],cedar,[0,0,0],6);
+  };
+  post(p,posts[0]!);
+  for(let i=0;i<10;i++) {
+    const a=posts[i]!, b=posts[i+1]!;
+    const dx=b[0]-a[0],dz=b[2]-a[2], length=Math.hypot(dx,dz);
+    const yaw=Math.atan2(-dz,dx);
+    const at=(u:number,y:number,out=0):Point=>[a[0]+dx*u+dz/length*out,y,a[2]+dz*u-dx/length*out];
+    const step=1+4*i+Math.floor(i/2);
+    const bar=(clay:ClayBatch,offset:number)=>{
+      const rise=b[1]-a[1];
+      clay.pad(at(.5,(a[1]+b[1])*.5-offset),[Math.hypot(length,rise)-.091,.12,.102],
+        .031,offset<.2?cream:0xffdda0,[0,yaw,Math.atan2(rise,length)]);
+    };
+    f.build(step,at(0,lawn),clay=>{
+      post(clay,b);
+      bar(clay,.402);
+      f.shade(b[0],b[2],.208,.204);
+    });
+    f.build(step+1,at(.5,a[1]-.18),clay=>bar(clay,.18));
+    for(let k=0;k<2;k++){
+      const u=(k+1)/3,h=lerp(a[1],b[1],u)+.014;
+      f.build(step+2+k,at(u,lawn,.081),clay=>{
+        const width=length*.204;
+        clay.pad(at(u,(h+lawn)/2,.078),[width,h-lawn,.097],.037,cream,[0,yaw,0]);
+        clay.ball(at(u,h-.014,.078),[width*.495,.076,.048],cream,[0,yaw,0]);
+        for (const y of [h-.14,h-.36]) clay.ball(at(u,y,.129),[.026,.026,.013],cedar,[0,yaw,0],6);
+      });
     }
-    f.flower(1.56*s,.669,.127,s<0?0xff88ab:cream);
-    f.flower(1.628*s,.419,.082,0xffdd5c);
+    if (i%2) f.build(step+4,b,clay=>{
+      const color=[0xf04e58,0xff8b24,0x34acda,0xfc7794,0xea4444][(i-1)/2]!;
+      f.flower(b[0],b[2],.157,color,b[1]+.063,clay);
+    });
+  }
+  for(const s of sides) {
+    f.flower(1.675*s,.665,.127,s<0?0xff88ab:cream);
+    f.flower(1.645*s,.419,.084,0xffdd5c);
   }
   const ewe = sheep(f,-.482,.102,1.052,.389);
   const lamb = sheep(f,.583,-.067,.788,-.15);
@@ -650,8 +826,8 @@ function pasture(f: Farm) {
     [.228,.036,.112],i%2?0xffcf87:0xffe2ad,[0,.138*i,0]);
 }
 
-export function makeFirstLandmark(id: Place): THREE.Group {
-  const f = new Farm(id);
+export function makeFirstLandmark(id: Place, progress?: LandmarkProgress): THREE.Group {
+  const f = new Farm(id,progress);
   switch (id) {
     case "garden": mill(f); break;
     case "market": market(f); break;

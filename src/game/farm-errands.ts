@@ -1,14 +1,13 @@
 import { countCare } from "./arithmetic";
 import { amount } from "./english";
+import { errandVariants, seedCount } from "./errand-variants";
 import { growthProblem } from "./growth-problems";
+import { tierAt } from "./journey";
 import { basketOrder, blankState, MAX_STAGE, type CropId, type GameState, type StorageLike } from "./model";
-import { answer, deal, focusGroups, pickingProblem, ROUND_SIZE, type Fact, type Problem, type Question, type Settings } from "./practice";
+import { answer, deal, factKey, focusGroups, pickingProblem, ROUND_SIZE, withChoices, type Fact, type Problem, type Question, type Settings } from "./practice";
 import { isFact } from "./practice-book";
 
 export type Phase = "sow" | "grow" | "pick";
-
-const seedCount = (n: number, crop: CropId) =>
-  `${n} ${crop === "pepper" ? "bell pepper" : crop} ${n === 1 ? "seed" : "seeds"}`;
 
 // Use the two crops in this order. Larger quantities are supplies kept
 // outside the garden, not extra items to plant on the 12 visible plots.
@@ -112,6 +111,108 @@ export function startRound(questions: Question[], review = false, guided = false
 }
 export type OrderRound = ReturnType<typeof startRound>;
 
+export function untouched(round: OrderRound) {
+  const { digits, hint, turns, wrong, solved } = round.attempt;
+  return !round.review && !round.index && !solved && !digits && !hint && !turns && !wrong.length;
+}
+
+function validChoices(choices: number[], problem: Fact, limit = 99) {
+  return Array.isArray(choices) && choices.length === 4 &&
+    choices.every(n => Number.isInteger(n) && n >= 0 && n <= limit) &&
+    new Set(choices).size === 4 && choices.includes(answer(problem));
+}
+
+function restoreAttempt(current: Question, attempt: OrderRound["attempt"]) {
+  const restored = newAttempt();
+  restored.solved = attempt.solved === true;
+  restored.hint = attempt.hint === true;
+  if (Array.isArray(attempt.wrong)) restored.wrong = attempt.wrong.filter(
+    n => Number.isInteger(n) && n >= 0 && n <= 999 && n !== answer(current));
+  if (typeof attempt.digits === "string" && /^\d{0,3}$/.test(attempt.digits)) restored.digits = attempt.digits;
+  if (current.op === "÷" && Number.isInteger(attempt.turns) && attempt.turns >= 0 && attempt.turns <= answer(current))
+    restored.turns = attempt.turns;
+  return restored;
+}
+
+const ERRAND_KEY = "eric-garden-errand-v1";
+const REPLAY_KEY = "eric-garden-deal-v1";
+export function replayNumber(storage: StorageLike) {
+  try {
+    const n = Number(storage.getItem(REPLAY_KEY));
+    return Number.isSafeInteger(n) && n > 0 ? n : 0;
+  } catch { return 0; }
+}
+
+export interface ErrandDeck {
+  id: string;
+  phase: Phase;
+  pool: Problem[];
+  drawn: string[];
+  chosen: boolean;
+  limit: number;
+}
+
+// Swapping changes the arithmetic but never the action's credit ID.
+function draw(deck: ErrandDeck, p: Problem) {
+  deck.drawn.push(factKey(p));
+  return startRound([withChoices(p, Math.random, deck.limit)]);
+}
+
+export function swapErrand(deck: ErrandDeck, chosen = true) {
+  deck.chosen = chosen;
+  if (deck.drawn.length === deck.pool.length) deck.drawn = deck.drawn.slice(-1);
+  const available = deck.pool.filter(p => !deck.drawn.includes(factKey(p)));
+  return draw(deck, available[Math.floor(Math.random() * available.length)]!);
+}
+
+export function openErrand(state: GameState, phase: Phase, storage: StorageLike, reloaded = false) {
+  const story = farmErrand(state, phase);
+  if (!story) return;
+  const pool = errandVariants(state, phase, story.problem);
+  const limit = [12, 20, 50, 99][tierAt(state.level)]!;
+  const deck: ErrandDeck = { id: story.id, phase, pool, drawn: [], chosen: false, limit };
+  const replay = replayNumber(storage);
+  const first = replay && pool.length > 1
+    ? pool[1 + (replay + state.level + state.round) % (pool.length - 1)]! : story.problem;
+  try {
+    const saved = JSON.parse(storage.getItem(ERRAND_KEY) ?? "null");
+    if (saved?.id === deck.id && Array.isArray(saved.drawn) && saved.drawn.length <= pool.length &&
+        new Set(saved.drawn).size === saved.drawn.length && saved.attempt?.solved === false) {
+      const keys = pool.map(factKey);
+      const problem = pool[keys.indexOf(saved.drawn.at(-1))];
+      if (problem && saved.drawn.every((key: string) => keys.includes(key)) && validChoices(saved.choices, problem, limit)) {
+        deck.drawn = saved.drawn;
+        deck.chosen = saved.chosen === true;
+        const q = { ...problem, choices: saved.choices };
+        const round = startRound([q]);
+        round.attempt = restoreAttempt(q, saved.attempt);
+        if (reloaded && !deck.chosen && untouched(round) && pool.length > 1)
+          return { deck, round: swapErrand(deck, false) };
+        return { deck, round };
+      }
+    }
+  } catch { /* Start this action afresh if the draft is unavailable. */ }
+  return { deck, round: draw(deck, first) };
+}
+
+export function saveErrand(storage: StorageLike, deck: ErrandDeck, round: OrderRound) {
+  try {
+    if (round.attempt.solved) return storage.removeItem(ERRAND_KEY);
+    storage.setItem(ERRAND_KEY, JSON.stringify({ id: deck.id, drawn: deck.drawn, chosen: deck.chosen, choices: round.questions[0]!.choices,
+      attempt: { ...round.attempt, notice: "" } }));
+  } catch { /* Keep the current action playable without storage. */ }
+}
+
+export function resetErrands(storage: StorageLike) {
+  storage.removeItem(ERRAND_KEY);
+  // A reset keeps only a deal number. Move by one or two so the next
+  // starting problem changes even for a small deck of four questions.
+  const previous = replayNumber(storage);
+  const replay = previous ? previous + 1 + Math.floor(Math.random() * 2)
+    : 1 + Math.floor(Math.random() * 10000);
+  storage.setItem(REPLAY_KEY, String(replay));
+}
+
 const goods: CropId[] = ["carrot", "tomato", "cucumber", "strawberry", "pepper"];
 // Only the arithmetic and answer order are stored. Rebuild the shopping
 // story deterministically, even when the actual garden has since changed.
@@ -137,8 +238,10 @@ function marketOrder({a, op, b, first, choices}: Fact & {choices:number[]}, i:nu
   return { a, op, b, choices, crop, second, prompt, source };
 }
 
-export function marketRound(level: number, settings: Settings, again: boolean, review?: Question[]) {
+export function marketRound(level: number, settings: Settings, again: boolean, review?: Question[], previous?: Question) {
   const questions = review ?? deal({ ...blankState(), level }, settings, Math.random, again);
+  if (again && !review && previous && factKey(previous) === factKey(questions[0]!))
+    questions.push(questions.shift()!);
   return startRound(questions.map(marketOrder), !!review, level === 0, {...settings});
 }
 
@@ -155,9 +258,7 @@ export function loadOrders(storage: StorageLike): OrderRound | undefined {
     if (!data) return;
     const {questions, index, independent, attempt} = data;
     if (!Array.isArray(questions) || !questions.length || questions.length > ROUND_SIZE ||
-        !questions.every(q => isFact(q) && Array.isArray(q.choices) && q.choices.length === 4 &&
-          q.choices.every(n => Number.isInteger(n) && n >= 0 && n <= 99) &&
-          new Set(q.choices).size === 4 && q.choices.includes(answer(q)))) return;
+        !questions.every(q => isFact(q) && validChoices(q.choices, q))) return;
     if (!Number.isInteger(index) || index < 0 || index > questions.length ||
         !Array.isArray(independent) || !independent.every(bit => typeof bit === "boolean") ||
         typeof attempt?.solved !== "boolean" || independent.length !== index + Number(attempt.solved)) return;
@@ -169,15 +270,7 @@ export function loadOrders(storage: StorageLike): OrderRound | undefined {
     round.index = index;
     round.independent = independent;
     const current = questions[index];
-    if (current) {
-      round.attempt.solved = attempt.solved;
-      round.attempt.hint = attempt.hint === true;
-      if (Array.isArray(attempt.wrong)) round.attempt.wrong = attempt.wrong.filter(
-        n => Number.isInteger(n) && n >= 0 && n <= 999 && n !== answer(current));
-      if (typeof attempt.digits === "string" && /^\d{0,3}$/.test(attempt.digits)) round.attempt.digits = attempt.digits;
-      if (current.op === "÷" && Number.isInteger(attempt.turns) && attempt.turns >= 0 && attempt.turns <= answer(current))
-        round.attempt.turns = attempt.turns;
-    }
+    if (current) round.attempt = restoreAttempt(current, attempt);
     return round;
   } catch { return; }
 }

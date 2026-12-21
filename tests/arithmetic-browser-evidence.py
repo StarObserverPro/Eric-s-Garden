@@ -330,15 +330,19 @@ def farm_map(page, click):
 
     click('[data-place="field"]')
     page.locator("#workshop").wait_for()
+    assert page.locator("#geoPicker").is_hidden()
+    assert page.locator("#geoFresh").is_visible() and page.locator("#geoReset").is_hidden()
     assert page.locator(".geo-level").count() == 5
-    assert page.locator(".geo-step").count() == 3
+    assert page.locator(".geo-step").count() == 9
     assert page.locator(".geo-tile").count() == 12
     cell = '.geo-tile[data-cell="0"]'
     click(cell)
+    assert page.locator("#geoFresh").is_hidden() and page.locator("#geoReset").is_visible()
     page.locator("#geoNumber").fill("6")
     click("#geoCheck")
     assert page.locator('#geoNotice[data-status="retry"]').is_visible()
     assert saved(page)["stars"] == 1, "area alone must not pass the field operation"
+    click("#geoChoose")
     click('.geo-level[data-level="4"]')
     click('.geo-step[data-step="2"]')
     click("#geoBack")
@@ -376,6 +380,7 @@ def farm_map(page, click):
             page.locator("#geoNumber").fill("8")
             click("#geoCheck")
             page.locator("#geoNext").wait_for()
+        click("#geoChoose")
         click('.geo-level[data-level="4"]')
         click('.geo-step[data-step="2"]')
         assert page.locator("#geoCheck").is_visible()
@@ -387,6 +392,7 @@ def farm_map(page, click):
     page.locator("#workshop").wait_for()
     assert page.locator('.geo-level[aria-pressed="true"]').get_attribute("data-level") == "4"
     assert page.locator('.geo-step[aria-pressed="true"]').get_attribute("data-step") == "2"
+    click("#geoChoose")
     click('.geo-level[data-level="0"]')
     click('.geo-step[data-step="0"]')
     assert page.locator(cell).get_attribute("aria-pressed") == "true"
@@ -411,7 +417,33 @@ def farm_map(page, click):
     page.locator("#geoNext").wait_for()
     assert saved(page)["stars"] == 6
     assert saved(page)["levelCorrect"] == 1 and not saved(page)["harvestAnswered"]
+    assert page.locator("#geoHint").is_hidden() and page.locator("#geoNumber").is_hidden()
+    click("#geoVisit")
+    page.locator('.atlas-window[data-engine="flat"] [data-place="field"] i').wait_for()
+    count = page.locator('[data-place="field"] i').inner_text()
+    assert count == "2/45", (count, saved(page, "eric-farm-map-v1")["topics"]["field"])
+    assert page.locator('[data-place="field"] .atlas-bars em').count() == 5
+    click('[data-place="field"]')
+    click("#geoChoose")
+    click("#geoRestart")
+    click("#geoCancel")
+    click("#geoRestart")
+    click("#geoApply")
+    assert page.locator("#geoCheck").is_visible()
+    assert page.locator("#geoTotal").text_content() == "2"
+    original = page.locator("#geoPrompt").inner_text()
+    click("#geoFresh")
+    fresh = page.locator("#geoPrompt").inner_text()
+    assert fresh != original
+    page.reload()
+    page.locator("#geoCheck").wait_for()
+    assert page.locator("#geoPrompt").inner_text() != fresh
+    assert page.locator("#geoTotal").text_content() == "2"
+    assert saved(page)["stars"] == 6
     click("#geoBack")
+    page.locator('.atlas-window[data-engine="flat"] [data-place="field"] i').wait_for()
+    count = page.locator('[data-place="field"] i').inner_text()
+    assert count == "2/45", (count, saved(page, "eric-farm-map-v1")["topics"]["field"])
     click('[data-place="garden"]')
     ready(page, "canvas")
     assert garden_snapshot(page) == before

@@ -1,4 +1,5 @@
 import { apple, blush, chalk, jade, pine, studio, sun } from "./farm-atlas-clay";
+import type { MapProgress } from "../game/farm-map";
 import { landmarks } from "./farm-atlas-landmarks";
 
 type Place = { id: string; x: number; y: number };
@@ -7,13 +8,14 @@ const TAU = Math.PI * 2;
 
 // The road junctions, stream and bridges are all inferred from the places
 // after layout. Widths are in hundredths of a landmark, never screen pixels.
-export function drawAtlas(ctx: CanvasRenderingContext2D, width: number, height: number, places: Place[], size: number) {
+export function drawAtlas(ctx: CanvasRenderingContext2D, width: number, height: number, places: Place[], size: number,
+  progress?: MapProgress) {
   if (width <= 0 || height <= 0 || size <= 0 || places.length === 0) return;
   const scale = size / 100;
   const w = width / scale, h = height / scale;
   const brush = studio(ctx);
   const { move, blend, oval, soft, clay, path, block, tree, sprout, blossom } = brush;
-  const models = landmarks(brush);
+  const models = landmarks(brush, progress);
   const rows: Place[][] = [];
   const nodes = places.map(p => ({ ...p, x: p.x / scale, y: p.y / scale })).sort((a, b) => a.y - b.y || a.x - b.x);
   for (const p of nodes) {

@@ -1,7 +1,7 @@
 import { mountDiorama } from "../render/diorama";
 import type { Site } from "../render/atlas-model";
 import { drawAtlas } from "../render/farm-atlas";
-import { labels, places, type Place, type AtlasSave, TASKS } from "../game/farm-map";
+import { labels, places, isZone, mapProgress, type Place, type MapProgress, type AtlasSave, STAGES, STEPS } from "../game/farm-map";
 import { hudArtImage } from "./general-hud-art";
 import type { GameState } from "../game/model";
 import "./atlas.css";
@@ -15,6 +15,7 @@ export function mountAtlas(enter: (place: Place) => void) {
       <div class="atlas-land"><canvas aria-hidden="true"></canvas></div>
     </div>
     <div class="atlas-hud">
+      <output class="atlas-new" hidden></output>
       <span class="atlas-bank pill" title="总星数"><b></b></span>
     </div>
     <div class="map-controls">
@@ -27,6 +28,8 @@ export function mountAtlas(enter: (place: Place) => void) {
     </div>`;
   document.body.append(root);
   root.querySelector(".atlas-hud")!.prepend(document.querySelector("h1")!.cloneNode(true));
+  const news = root.querySelector<HTMLOutputElement>(".atlas-new")!;
+  let newsTimer=0, progress:MapProgress, visit:Place|undefined;
   const bank = root.querySelector(".atlas-bank")!;
   bank.prepend(hudArtImage("reward-star"));
   const world = root.querySelector<HTMLElement>(".atlas-land")!;
@@ -77,7 +80,7 @@ export function mountAtlas(enter: (place: Place) => void) {
     canvas.width = Math.ceil(w*1.8*dpr); canvas.height = Math.ceil(h*1.8*dpr);
     const ctx = canvas.getContext("2d")!;
     ctx.setTransform(dpr,0,0,dpr,.4*w*dpr,.4*h*dpr);
-    drawAtlas(ctx,w,h,points,size);
+    drawAtlas(ctx,w,h,points,size,progress);
   }
   new MutationObserver(drawFallback).observe(stage,{attributes:true,attributeFilter:["data-engine"]});
   function resize() {
@@ -122,9 +125,11 @@ export function mountAtlas(enter: (place: Place) => void) {
       links[i]!.style.top = y+"px";
     });
     if (!busy) {
+      const snapshot={...progress}, inspect=scene?undefined:visit;
+      if(scene) for(const z of places) snapshot[z]={...progress[z],previous:progress[z].count};
       scene = mountDiorama(stage, async () => {
         const { makeAtlasModel } = await import("../render/atlas-model");
-        return makeAtlasModel(sites,links,focusPlace);
+        return makeAtlasModel(sites,links,focusPlace,snapshot,inspect);
       });
     }
     reset(false);
@@ -203,14 +208,46 @@ export function mountAtlas(enter: (place: Place) => void) {
   new ResizeObserver(resize).observe(root);
   return {
     hide() { root.hidden = true; scene?.dispose(); scene=undefined; pointers.clear(); },
-    show(garden:GameState, data:AtlasSave) {
+    show(garden:GameState, data:AtlasSave, inspect?:Place) {
+      visit=inspect;
       root.hidden = false;
       bank.querySelector("b")!.textContent = String(garden.stars);
+      progress = mapProgress(garden,data);
+      window.clearTimeout(newsTimer);
+      news.hidden=true;
+      const changed=places.filter(z=>progress[z].count>progress[z].previous);
+      if (changed.length) {
+        const z=changed[0]!, {count,previous}=progress[z];
+        news.textContent=changed.length===1
+          ? labels[z][0]+" · 新完成 "+(count-previous)+(z==="garden"?" 关":z==="market"?" 单":" 步")
+          : "有 "+changed.length+" 处长大了！";
+        news.hidden=false;
+        newsTimer=window.setTimeout(()=>{
+          news.hidden=true;
+          links.forEach(b=>b.classList.remove("grown"));
+        },3900);
+      }
       links.forEach((b,i) => {
         const z = places[i]!;
-        const count = z === "garden" ? garden.level : z === "market" ? data.market : data.topics[z].completed.length;
-        const done = z === "garden" ? garden.completed : z !== "market" && count === TASKS;
-        const status = done ? "✓" : z === "garden" ? `第${count+1}关` : count ? (z==="market" ? String(count) : count + "/15") : "";
+        const {count,previous,total}=progress[z];
+        data.seen[z]=count;
+        b.dataset.count=String(count);
+        b.classList.toggle("grown",count>previous);
+        const done = z === "garden" ? garden.completed : z !== "market" && count === total;
+        const status = done ? "✓" : z === "garden" ? `第${garden.level+1}关` : count ? (z==="market" ? String(data.market) : count + "/" + total) : "";
+        b.querySelector(".atlas-bars")?.remove();
+        if(count && isZone(z)) {
+          const bars=document.createElement("span");
+          bars.className="atlas-bars";
+          bars.setAttribute("aria-hidden","true");
+          for(let l=0;l<STAGES;l++) {
+            const n=data.topics[z].completed.filter(i=>Math.floor(i/STEPS)===l).length;
+            const segment=document.createElement("em");
+            segment.style.setProperty("--filled",100*n/STEPS+"%");
+            bars.append(segment);
+          }
+          b.querySelector("span")!.append(bars);
+        }
         b.querySelector("i")!.textContent = status;
         b.setAttribute("aria-label", labels[z].join(" · ") + " " + (done ? "已完成" : status));
       });

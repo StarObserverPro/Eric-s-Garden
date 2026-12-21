@@ -30,4 +30,4 @@ export interface Job {
   check:(draft:Draft)=>string; // empty string on success, otherwise specific feedback in Chinese
   example:Partial<Draft>;
 }
-export type JobMaker = (level:number, step:number)=>Job; // level 0-4, step 0-2
+export type JobMaker = (level:number, step:number)=>Job; // level 0-4, step 0-14

@@ -110,3 +110,30 @@ it("moves only actual goods and settles the last transfer on the scale",()=>{
   expect(pose(model.group)).toBe(still);
   expect(order.count).toBe(1);
 });
+
+it.each(places)("%s builds up in stages and settles to a stable model",id=>{
+  const make=["garden","market","nursery","field","fence"].includes(id) ? makeFirstLandmark : makeSecondLandmark;
+  const total=id==="garden"?40:45;
+  let last=-1;
+  for(const count of [0,1,9,total]) {
+    const obj=make(id,{count,previous:Math.max(0,count-1),total});
+    let vertices=0;
+    obj.traverse(o=>{if(o instanceof T.Mesh) vertices+=o.geometry.attributes.position!.count;});
+    expect(vertices).toBeGreaterThan(last);
+    last=vertices;
+    const size=(arrival:number)=>{
+      obj.userData.tick(0,0,arrival);
+      let area=0;
+      obj.traverse(o=>{
+        if(!(o instanceof T.Mesh)) return;
+        const xyz=o.geometry.attributes.position!.array;
+        for(let i=0;i<xyz.length;i++) area+=xyz[i]!*xyz[i]!;
+      });
+      return area;
+    };
+    const start=size(0), end=size(1.3);
+    expect(Number.isFinite(end)).toBe(true);
+    if(count) expect(start).not.toBeCloseTo(end,6);
+    expect(size(Infinity)).toBeCloseTo(end,6);
+  }
+});

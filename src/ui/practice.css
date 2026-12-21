@@ -8,6 +8,7 @@
   --edge: #8bcfb3;
   --key-text: #17574a;
   padding: 5px 19px;
+  white-space: nowrap;
 }
 
 /* Let the question take over the playfield. Keep the real garden behind it. */
@@ -348,11 +349,15 @@ body:has(#practiceDialog[open] > .is-task) :is(header, .order, .play-controls, #
   #practiceDialog .practice-keypad .practice-primary { font-size: 15px; }
 }
 @media (max-width: 370px) {
-  #practiceDialog #practiceTitle { font-size: 17px; gap: 3px; }
+  #practiceDialog #practiceTitle,
+  #practiceDialog:has(> .is-task) #practiceTitle { font-size: 17px; gap: 3px; }
   #practiceDialog #practiceTitle img { width: 23px; height: 23px; }
   #practiceDialog .level-meter { font-size: 14px; padding-inline: 2px 6px; }
   #practiceDialog .practice-head { gap: 6px; }
   #practiceDialog #choosePractice { padding-inline: 7px; }
+}
+@media (max-width: 340px) {
+  #practiceDialog #practiceTitle img { display: none; }
 }
 @media (max-width: 370px) and (max-height: 620px),
   (min-width: 520px) and (max-height: 365px) {

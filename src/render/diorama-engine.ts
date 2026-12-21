@@ -91,6 +91,9 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
   let yaw = model.yaw ?? 0, pitch = model.elevation ?? 52;
   let dx = 0, dy = 0, magnify = 1, dirty = true, changed = true;
   let travel:{x:number;y:number;zoom:number;start:number;fromX:number;fromY:number}|undefined;
+  // “回去看” opens on the new work. The ordinary overview always starts fully framed.
+  let reveal = reduced.matches ? undefined : model.reveal;
+  let revealStart:number|undefined;
   if (reduced.matches) time = 1;
   function frameCamera() {
     const a = yaw*degree, e = pitch*degree;
@@ -101,11 +104,21 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
     const depth = cx*model.depth + sx*model.width;
     const height = depth*sin(e) + model.height*cos(e);
     const room = max(h*.47,h-top-bottom);
-    scale = (model.mapScale?.(a,e,w,room) ?? min(w/width,room/height))*magnify;
+    const fit = model.mapScale?.(a,e,w,room) ?? min(w/width,room/height);
+    const mid = model.centerY ?? model.height*.35;
+    if (reveal) {
+      const hold = reduced.matches ? 0 : 1-T.MathUtils.smoothstep(time,1.03,1.97);
+      const close = clamp(min(w,h)*.61 / (4.1*fit),1.65,2.7);
+      magnify = 1 + (close-1)*hold;
+      const {x,z}=reveal;
+      dx = -(x*cos(a)-z*sin(a))*fit*magnify*hold;
+      dy = -((x*sin(a)+z*cos(a))*sin(e)-(.62-mid)*cos(e))*fit*magnify*hold;
+      if (!hold) reveal=undefined;
+    }
+    scale = fit*magnify;
     const offX = w/2+dx, offY = (h+top-bottom)/2+dy;
     camera.left = -offX/scale; camera.right = (w-offX)/scale;
     camera.top = offY/scale; camera.bottom = (offY-h)/scale;
-    const mid = model.centerY ?? model.height*.35;
     camera.position.set(60*sin(a)*cos(e),mid+60*sin(e),60*cos(a)*cos(e));
     camera.lookAt(0,mid,0);
     camera.updateProjectionMatrix();
@@ -151,7 +164,13 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
     // Don't queue idle frames behind a busy GPU. Camera, resize and
     // puzzle input can still draw immediately, including during a pinch.
     if (!dirty && (ms-last<40 || pending && gpu.clientWaitSync(pending,0,0)===gpu.TIMEOUT_EXPIRED)) return schedule();
-    if (!reduced.matches) time += min(.08,(ms-last)/1000);
+    if (reveal) {
+      // Wall time bounds the close-up even on a slow GPU. The next pointer
+      // action takes ownership of the exact camera shown on the last frame.
+      revealStart ??= ms;
+      time = (ms-revealStart)/1000;
+      changed = true;
+    } else if (!reduced.matches) time += min(.08,(ms-last)/1000);
     last = ms;
     draw();
   }
@@ -176,15 +195,16 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
       schedule();
     } catch(error) { fail(error); }
   }
-  function resetPan() { dx = dy = 0; magnify = 1; move(); commitCamera(); }
+  function resetPan() { reveal=undefined; dx = dy = 0; magnify = 1; move(); commitCamera(); }
   function reset() { yaw = model.yaw ?? 0; pitch = model.elevation ?? 52; resetPan(); }
-  function turn(angle:number) { yaw += angle; move(); commitCamera(); }
+  function turn(angle:number) { reveal=undefined; yaw += angle; move(); commitCamera(); }
   function contain() {
     const k = map ? .37 : .14;
     dx = clamp(dx,-w*(magnify-1+k)*.66,w*(magnify-1+k)*.66);
     dy = clamp(dy,-h*(magnify-1+k)*.66,h*(magnify-1+k)*.66);
   }
   function zoom(factor:number,x=w/2,y=h/2) {
+    reveal=undefined;
     const next = clamp(magnify*factor,1,map ? 3.3 : 2.2);
     const s = next/magnify;
     dx = (dx+w/2-x)*s+x-w/2;
@@ -193,6 +213,7 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
     contain(); move();
   }
   function focus(x:number,z:number) {
+    reveal=undefined;
     model.point?.(new T.Vector3(x,0,z));
     if (reduced.matches) return;
     const p = project(x,.65,z);
@@ -243,6 +264,7 @@ export function openScene(host:HTMLElement, model:DioramaModel, fail:(error:unkn
     if (travel || touches.size>=2 || e.button!==0 && e.button!==2) return;
     const target = e.target as Element;
     if (pad.contains(target)) return;
+    reveal=undefined;
     touches.set(e.pointerId,new T.Vector2(e.clientX,e.clientY));
     if (touches.size===1) {
       pointAt(e);

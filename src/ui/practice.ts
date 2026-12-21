@@ -1,12 +1,12 @@
 import { mountDiorama } from "../render/diorama";
 import type { MarketLoad } from "../render/market-model";
-import { tierAt } from "../game/journey";
 import { basketOrder, canAdvance, nextOrder, LEVEL_GOAL, LEVELS, type GameState } from "../game/model";
 import {
-  answer, deal, expression, operators, ROUND_SIZE, withChoices, type Focus, type Question, type Range,
+  answer, deal, expression, operators, ROUND_SIZE, type Focus, type Question, type Range,
 } from "../game/practice";
 import {
-  farmErrand, loadOrders, MARKET_KEY, marketRound, newAttempt, saveOrders, startRound, type Phase,
+  loadOrders, MARKET_KEY, marketRound, newAttempt, openErrand, replayNumber, resetErrands, saveErrand,
+  saveOrders, startRound, swapErrand, untouched, type ErrandDeck, type Phase,
 } from "../game/farm-errands";
 import {
   creditAnswer, emptyBook, flagForReview, type PracticeBook, recordSolution, REWARD_INTERVAL, reviewQuestions, saveBook,
@@ -53,9 +53,11 @@ export function mountPractice(
   const reward = document.querySelector<HTMLDialogElement>("#flowerDialog")!;
   const meter = dialog.querySelector<HTMLElement>(".level-meter b")!;
   let round = startRound([]);
-  let errand: { id: string; phase: Phase } | undefined;
+  let errand: ErrandDeck | undefined;
+  let reloaded = (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
   let leaveMarket: (() => void) | undefined;
   let orders = loadOrders(localStorage);
+  let redealOrders = reloaded && !!orders && untouched(orders);
   let origin: HTMLButtonElement | undefined;
   let selecting = false;
   let speaking = false;
@@ -127,11 +129,11 @@ export function mountPractice(
 
   function offerStory(phase: Phase) {
     if (dialog.open) return true;
-    const state = getGarden();
-    const story = farmErrand(state, phase);
-    if (!story || book.credited.includes(story.id)) return false;
-    errand = { id: story.id, phase };
-    round = startRound([withChoices(story.problem, Math.random, [12, 20, 50, 99][tierAt(state.level)])]);
+    const story = openErrand(getGarden(), phase, localStorage, reloaded);
+    if (!story || book.credited.includes(story.deck.id)) return false;
+    reloaded = false;
+    errand = story.deck;
+    round = story.round;
     begin();
     return true;
   }
@@ -141,8 +143,10 @@ export function mountPractice(
   function market(exit: () => void) {
     if (dialog.open) return;
     leaveMarket = exit;
-    round = orders && orders.index < orders.questions.length
-      ? orders : marketRound(getGarden().level, orders?.settings ?? book.settings, !!orders);
+    round = orders && !redealOrders && orders.index < orders.questions.length
+      ? orders : marketRound(getGarden().level, orders?.settings ?? book.settings, !!orders || !!replayNumber(localStorage),
+        undefined, orders?.questions[0]);
+    redealOrders = false;
     begin();
   }
 
@@ -177,14 +181,20 @@ export function mountPractice(
     }
     refresh();
   });
-  choose.addEventListener("click", () => { selecting = !selecting; render(); });
+  choose.addEventListener("click", () => {
+    if (errand) {
+      if (round.attempt.solved || errand.pool.length < 2) return;
+      round = swapErrand(errand);
+    } else selecting = !selecting;
+    render();
+  });
   dialog.addEventListener("cancel", event => {
     if (selecting) { event.preventDefault(); selecting = false; render(); }
   });
 
   function practiceAgain(review = false) {
     const retry = review ? reviewQuestions(book) : undefined;
-    round = leaveMarket ? marketRound(getGarden().level, preferences(), true, retry)
+    round = leaveMarket ? marketRound(getGarden().level, preferences(), true, retry, round.questions[0])
       : retry ? startRound(retry, true) : startRound(deal(getGarden(), book.settings, Math.random, true));
     selecting = false;
     render();
@@ -321,7 +331,7 @@ export function mountPractice(
   function submit(value: number) {
     const p = current();
     const attempt = round.attempt;
-    if (!p || selecting || attempt.solved) return;
+    if (!p || selecting || attempt.solved || (errand && book.credited.includes(errand.id))) return;
     if (value === answer(p)) {
       attempt.solved = true;
       const independent = !attempt.wrong.length && !attempt.hint;
@@ -498,12 +508,12 @@ export function mountPractice(
     if (leaveMarket) {
       orders = round;
       saveOrders(localStorage, orders);
-    }
+    } else if (errand) saveErrand(localStorage, errand, round);
     dialog.dataset.mode = leaveMarket ? "market" : errand?.phase ?? "practice";
     heading.textContent = leaveMarket ? "集市装货" : errand ? { sow: "准备播种", grow: "照料菜苗", pick: "收菜装篮" }[errand.phase] : "菜园口算";
     close.setAttribute("aria-label", leaveMarket ? "回到全景，保留装货进度" : "退出答题");
-    choose.hidden = !!errand;
-    choose.textContent = selecting ? "返回" : "选题";
+    choose.hidden = !!errand && (round.attempt.solved || errand.pool.length < 2);
+    choose.textContent = errand ? "换一题" : selecting ? "返回" : "选题";
     page.replaceChildren();
     const p = current();
     page.classList.toggle("is-task", !!p && !selecting);
@@ -547,6 +557,7 @@ export function mountPractice(
     Object.assign(book, emptyBook());
     round = startRound([]);
     localStorage.removeItem(MARKET_KEY);
+    resetErrands(localStorage);
     save();
   } };
 }
